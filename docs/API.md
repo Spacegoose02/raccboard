@@ -23,9 +23,16 @@ A token acts as you, with your board permissions. It does not expire; revoke it 
 | `PATCH /cards/:id` | Change a card: `title`, `description`, `list_id`, `due_date`, `start_date`, `completed`, `recurrence`… |
 | `DELETE /cards/:id` | Delete a card |
 | `GET /cards/:id` | Card detail with comments, checklists and activity |
+| `GET /boards/:id/activity` | Activity feed / audit log, newest first (see below) |
 | `GET /search?q=` | Full-text search across your boards |
 
 Errors come back as `{ "error": "message" }` with a 4xx or 5xx status.
+
+## Activity feed
+
+`GET /boards/:id/activity` returns `{ items, next }`. Each item has `actor`, `user_id`, `text`, `card_id` (null for board-level entries or deleted cards), `card_title`, `created_at`, and for edits `field` (`title`, `description`, `due_date`, `start_date`, `priority`, `list`) with `old_value` and `new_value`.
+
+Query: `limit` (1–200, default 50), `before` (pass the previous page's `next`), `user` (a user id), `cards=1` (card entries only). Viewers and above can read it.
 
 ## Webhooks
 

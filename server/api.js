@@ -3,7 +3,7 @@ import multer from 'multer';
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, uuid, now, logActivity, DEFAULT_LABELS, UPLOAD_DIR, BACKGROUND_DIR } from './db.js';
+import { db, uuid, now, logActivity, boardActivity, DEFAULT_LABELS, UPLOAD_DIR, BACKGROUND_DIR } from './db.js';
 import { authRouter, publicUser, requireUser } from './auth.js';
 import { assertBoard, boardRole, boardUsers, VISIBLE_BOARDS_SQL, visibleParams, withRequest } from './access.js';
 import { sharingRouter } from './sharing.js';
@@ -243,6 +243,12 @@ api.get('/boards/:id/archived', (req, res) => {
   res.json({ lists, cards });
 });
 
+// Board activity feed / audit log: who changed what, when. Paged with ?before=<next>.
+api.get('/boards/:id/activity', (req, res) => {
+  const board = getBoard(req.params.id, 'viewer');
+  res.json(boardActivity(board.id, { before: req.query.before, userId: req.query.user, cardsOnly: req.query.cards === '1', limit: req.query.limit }));
+});
+
 api.patch('/boards/:id', (req, res) => {
   const board = getBoard(req.params.id, 'owner');
   const b = req.body;
@@ -459,7 +465,7 @@ api.patch('/cards/:id', (req, res) => {
       db.prepare('UPDATE cards SET completed_at = ? WHERE id = ?').run(b.completed ? now() : null, card.id);
     }
     touchCard(card.id);
-    const log = (t) => logActivity(card.board_id, card.id, req.who, t);
+    const log = (t, change) => logActivity(card.board_id, card.id, req.who, t, change);
     if ('completed' in b && bool(b.completed) !== card.completed) log(b.completed ? 'marked this card complete' : 'marked this card incomplete');
     if ('is_template' in b && bool(b.is_template) !== card.is_template) log(b.is_template ? 'made this card a template' : 'turned this template back into a card');
     if ('archived' in b && bool(b.archived) !== card.archived) log(b.archived ? 'archived this card' : 'restored this card');
@@ -471,11 +477,11 @@ api.patch('/cards/:id', (req, res) => {
         log(`restored list "${list.name}" with this card`);
       }
     }
-    if ('title' in b && str(b.title) && str(b.title, CARD_TITLE_MAX) !== card.title) log(`renamed this card to "${str(b.title, 300)}"`);
-    if ('description' in b && b.description !== card.description) log('updated the description');
-    if ('due_date' in b && dateOrNull(b.due_date) !== card.due_date) log(b.due_date ? `set the due date to ${b.due_date}` : 'removed the due date');
-    if ('start_date' in b && dateOrNull(b.start_date) !== card.start_date) log(b.start_date ? `set the start date to ${b.start_date}` : 'removed the start date');
-    if ('priority' in b && cleanPriority(b.priority) !== card.priority) log(`set the priority to ${PRIORITY_NAMES[cleanPriority(b.priority)]}`);
+    if ('title' in b && str(b.title) && str(b.title, CARD_TITLE_MAX) !== card.title) log(`renamed this card to "${str(b.title, 300)}"`, { field: 'title', from: card.title, to: str(b.title, CARD_TITLE_MAX) });
+    if ('description' in b && b.description !== card.description) log('updated the description', { field: 'description', from: card.description, to: typeof b.description === 'string' ? b.description.slice(0, 100000) : '' });
+    if ('due_date' in b && dateOrNull(b.due_date) !== card.due_date) log(b.due_date ? `set the due date to ${b.due_date}` : 'removed the due date', { field: 'due_date', from: card.due_date, to: dateOrNull(b.due_date) });
+    if ('start_date' in b && dateOrNull(b.start_date) !== card.start_date) log(b.start_date ? `set the start date to ${b.start_date}` : 'removed the start date', { field: 'start_date', from: card.start_date, to: dateOrNull(b.start_date) });
+    if ('priority' in b && cleanPriority(b.priority) !== card.priority) log(`set the priority to ${PRIORITY_NAMES[cleanPriority(b.priority)]}`, { field: 'priority', from: PRIORITY_NAMES[card.priority || 0], to: PRIORITY_NAMES[cleanPriority(b.priority)] });
     if ('parent_id' in b && (b.parent_id || null) !== card.parent_id) log(b.parent_id ? 'made this a sub-card' : 'made this a top-level card');
     if ('recurrence' in b && (b.recurrence || null) !== card.recurrence) log(b.recurrence ? `set this card to repeat ${b.recurrence}` : 'stopped this card repeating');
   })();
@@ -529,7 +535,7 @@ api.post('/cards/:id/move', (req, res) => {
     if (target.id !== card.list_id) {
       const from = getList(card.list_id);
       touchCard(card.id);
-      logActivity(card.board_id, card.id, req.who, `moved this card from ${from.name} to ${target.name}`);
+      logActivity(card.board_id, card.id, req.who, `moved this card from ${from.name} to ${target.name}`, { field: 'list', from: from.name, to: target.name });
     }
   })();
   if (target.id !== card.list_id) runAutomations('card_moved', { cardId: card.id, listId: target.id, who: req.who });
@@ -539,7 +545,11 @@ api.post('/cards/:id/move', (req, res) => {
 api.delete('/cards/:id', (req, res) => {
   const card = getCard(req.params.id);
   const files = db.prepare('SELECT stored_name FROM attachments WHERE card_id = ?').all(card.id);
-  db.prepare('DELETE FROM cards WHERE id = ?').run(card.id);
+  db.transaction(() => {
+    // Logged first so the entry keeps the card's title; its card_id is cleared when the card goes.
+    logActivity(card.board_id, card.id, req.who, `deleted the card "${card.title.slice(0, 300)}"`);
+    db.prepare('DELETE FROM cards WHERE id = ?').run(card.id);
+  })();
   files.forEach((f) => removeUpload(f.stored_name));
   res.status(204).end();
 });
