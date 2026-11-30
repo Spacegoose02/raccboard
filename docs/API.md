@@ -27,6 +27,13 @@ A token acts as you, with your board permissions. It does not expire; revoke it 
 
 Errors come back as `{ "error": "message" }` with a 4xx or 5xx status.
 
+## Workspaces
+
+Workspaces are each person's own folders for boards; they don't change who can open a board.
+
+- `GET /workspaces`, `POST /workspaces {name}`, `PATCH /workspaces/:id {name, collapsed, index}`, `DELETE /workspaces/:id` (its boards go back to unfiled).
+- `PUT /boards/:id/workspace {workspace_id | null}` files a board you can open. `GET /boards` includes your `workspace_id` for each board.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

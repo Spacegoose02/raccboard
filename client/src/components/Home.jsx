@@ -3,13 +3,22 @@ import { api } from '../api.js';
 import { COLORS, IS_NATIVE } from '../config.js';
 import { navigate } from '../router.js';
 import { ColorPicker, Menu, backgroundStyle, useDismiss } from './ui.jsx';
+import { groupBoards } from '../workspaces.js';
 
 export default function Home() {
   const [boards, setBoards] = useState(null);
+  const [workspaces, setWorkspaces] = useState([]);
   const [error, setError] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
-  const load = useCallback(() => api.get('/boards').then(setBoards).catch((e) => setError(e.message)), []);
+  const load = useCallback(() => Promise.all([api.get('/boards'), api.get('/workspaces').catch(() => [])])
+    .then(([b, w]) => { setBoards(b); setWorkspaces(w); }).catch((e) => setError(e.message)), []);
+  const wsAct = async (fn) => { try { await fn(); } catch (e) { alert(e.message); } load(); };
+  const newWorkspace = () => {
+    const name = prompt('Workspace name, e.g. Home, Work or Side projects');
+    if (name?.trim()) wsAct(() => api.post('/workspaces', { name }));
+  };
+  const fileBoard = (board, workspaceId) => wsAct(() => api.put(`/boards/${board.id}/workspace`, { workspace_id: workspaceId }));
   useEffect(() => { load(); }, [load]);
 
   const update = async (id, patch) => { await api.patch(`/boards/${id}`, patch); load(); };
@@ -28,17 +37,44 @@ export default function Home() {
   if (!boards) return <div className="page"><p className="muted">Loading…</p></div>;
 
   const active = boards.filter((b) => !b.archived && !b.completed_at);
-  const mine = active.filter((b) => b.my_role === 'owner');
-  const shared = active.filter((b) => b.my_role !== 'owner');
+  const groups = groupBoards(active, workspaces);
+  const { mine, shared } = groups;
+  const tileProps = { onUpdate: update, onCopy: copyBoard, workspaces, onFile: fileBoard };
   const completed = boards.filter((b) => !b.archived && b.completed_at);
   const archived = boards.filter((b) => b.archived);
 
   return (
     <div className="page home">
+      {groups.workspaces.map((w, i) => (
+        <section key={w.id} className="workspace">
+          <div className="workspace-head">
+            <button className="link-btn workspace-toggle" aria-expanded={!w.collapsed}
+              onClick={() => wsAct(() => api.patch(`/workspaces/${w.id}`, { collapsed: !w.collapsed }))}>
+              <h2>{w.collapsed ? '▸' : '▾'} 📁 {w.name} <span className="muted small">({w.boards.length})</span></h2>
+            </button>
+            <Menu items={[
+              { label: 'Rename', onClick: () => { const n = prompt('Rename workspace', w.name); if (n?.trim()) wsAct(() => api.patch(`/workspaces/${w.id}`, { name: n })); } },
+              i > 0 && { label: 'Move up', onClick: () => wsAct(() => api.patch(`/workspaces/${w.id}`, { index: i - 1 })) },
+              i < groups.workspaces.length - 1 && { label: 'Move down', onClick: () => wsAct(() => api.patch(`/workspaces/${w.id}`, { index: i + 1 })) },
+              { label: 'Delete workspace', danger: true, onClick: () => confirm(`Delete the workspace "${w.name}"? Its boards stay; they move back to Your boards.`) && wsAct(() => api.del(`/workspaces/${w.id}`)) },
+            ].filter(Boolean)} />
+          </div>
+          {!w.collapsed && (
+            <div className="tiles">
+              {w.boards.map((b) => <BoardTile key={b.id} board={b} {...tileProps} />)}
+              {!w.boards.length && <p className="muted small">Empty. Use a board's ⋯ menu → Move to workspace.</p>}
+            </div>
+          )}
+        </section>
+      ))}
+
       <section>
-        <h2>Your boards</h2>
+        <div className="workspace-head">
+          <h2>Your boards</h2>
+          <button className="btn subtle" onClick={newWorkspace}>📁 New workspace</button>
+        </div>
         <div className="tiles">
-          {mine.map((b) => <BoardTile key={b.id} board={b} onUpdate={update} onCopy={copyBoard} />)}
+          {mine.map((b) => <BoardTile key={b.id} board={b} {...tileProps} />)}
           <NewBoardTile onCreated={(b) => navigate(`/b/${b.id}`)} />
           <ImportTile onImported={(id) => navigate(`/b/${id}`)} />
         </div>
@@ -48,7 +84,7 @@ export default function Home() {
         <section>
           <h2>Shared with you</h2>
           <div className="tiles">
-            {shared.map((b) => <BoardTile key={b.id} board={b} onUpdate={update} onCopy={copyBoard} />)}
+            {shared.map((b) => <BoardTile key={b.id} board={b} {...tileProps} />)}
           </div>
         </section>
       )}
@@ -78,13 +114,16 @@ export default function Home() {
   );
 }
 
-function BoardTile({ board, onUpdate, onDelete, onCopy }) {
+function BoardTile({ board, onUpdate, onDelete, onCopy, workspaces = [], onFile }) {
   const [renaming, setRenaming] = useState(false);
+  const [filing, setFiling] = useState(false);
   const [name, setName] = useState(board.name);
   const pct = board.card_count ? Math.round((board.done_count / board.card_count) * 100) : 0;
   // Only owners manage a board; everyone else just opens it.
   const copy = onCopy && { label: 'Copy board', onClick: () => onCopy(board) };
-  const items = board.my_role !== 'owner' ? [copy] : [
+  const file = onFile && workspaces.length > 0 && { label: '📁 Move to workspace…', onClick: () => setFiling(true) };
+  const items = board.my_role !== 'owner' ? [copy, file] : [
+    file,
     { label: 'Rename', onClick: () => setRenaming(true) },
     copy,
     board.completed_at
@@ -113,6 +152,14 @@ function BoardTile({ board, onUpdate, onDelete, onCopy }) {
         />
       ) : (
         <span className="tile-name">{board.completed_at && '✓ '}{board.name}</span>
+      )}
+      {filing && (
+        <select className="tile-file" autoFocus value={board.workspace_id || ''} aria-label="Workspace"
+          onClick={(e) => e.stopPropagation()} onBlur={() => setFiling(false)}
+          onChange={(e) => { setFiling(false); onFile(board, e.target.value || null); }}>
+          <option value="">No workspace</option>
+          {workspaces.map((w) => <option key={w.id} value={w.id}>📁 {w.name}</option>)}
+        </select>
       )}
       <div className="tile-foot">
         <span>

@@ -384,6 +384,25 @@ const migrations = [
   `
   ALTER TABLE users ADD COLUMN oidc_link_hint TEXT;
   `,
+  // v20: workspaces, each person's own folders for grouping boards on the home screen
+  `
+  CREATE TABLE workspaces (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position REAL NOT NULL DEFAULT 0,
+    collapsed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_workspaces_user ON workspaces(user_id, position);
+  CREATE TABLE workspace_boards (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, board_id)
+  );
+  CREATE INDEX idx_workspace_boards_ws ON workspace_boards(workspace_id);
+  `,
 ];
 
 function migrate() {
