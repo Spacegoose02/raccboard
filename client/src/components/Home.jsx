@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { COLORS, IS_NATIVE } from '../config.js';
 import { navigate } from '../router.js';
 import { ColorPicker, Menu, backgroundStyle, useDismiss } from './ui.jsx';
+import { canManage } from '../roles.js';
+import { getCurrentUser } from '../auth.js';
 
 export default function Home() {
   const [boards, setBoards] = useState(null);
@@ -33,8 +35,12 @@ export default function Home() {
   const completed = boards.filter((b) => !b.archived && b.completed_at);
   const archived = boards.filter((b) => b.archived);
 
+  const guest = getCurrentUser()?.role === 'guest';
   return (
     <div className="page home">
+      {guest ? (
+        !shared.length && <section><h2>Your boards</h2><p className="muted">You're a guest here. Boards shared with you will show up on this page.</p></section>
+      ) : (
       <section>
         <h2>Your boards</h2>
         <div className="tiles">
@@ -43,6 +49,7 @@ export default function Home() {
           <ImportTile onImported={(id) => navigate(`/b/${id}`)} />
         </div>
       </section>
+      )}
 
       {shared.length > 0 && (
         <section>
@@ -83,8 +90,8 @@ function BoardTile({ board, onUpdate, onDelete, onCopy }) {
   const [name, setName] = useState(board.name);
   const pct = board.card_count ? Math.round((board.done_count / board.card_count) * 100) : 0;
   // Only owners manage a board; everyone else just opens it.
-  const copy = onCopy && { label: 'Copy board', onClick: () => onCopy(board) };
-  const items = board.my_role !== 'owner' ? [copy] : [
+  const copy = onCopy && getCurrentUser()?.role !== 'guest' && { label: 'Copy board', onClick: () => onCopy(board) };
+  const items = !canManage(board.my_role) ? [copy] : [
     { label: 'Rename', onClick: () => setRenaming(true) },
     copy,
     board.completed_at
@@ -117,7 +124,7 @@ function BoardTile({ board, onUpdate, onDelete, onCopy }) {
       <div className="tile-foot">
         <span>
           {board.card_count} card{board.card_count === 1 ? '' : 's'}{board.card_count ? ` · ${pct}% done` : ''}
-          {board.my_role !== 'owner' && board.owner_name && <><br />by {board.owner_name}{board.my_role === 'viewer' ? ' · view only' : ''}</>}
+          {board.my_role !== 'owner' && board.owner_name && <><br />by {board.owner_name}{board.my_role === 'viewer' ? ' · view only' : board.my_role === 'commenter' ? ' · can comment' : ''}</>}
         </span>
         {items.filter(Boolean).length > 0 && <Menu items={items} />}
       </div>

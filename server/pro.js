@@ -1,7 +1,7 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { db, uuid, now, logActivity } from './db.js';
-import { assertBoard, boardRole, VISIBLE_BOARDS_SQL, visibleParams } from './access.js';
+import { assertBoard, boardRole, RANK, VISIBLE_BOARDS_SQL, visibleParams } from './access.js';
 import { runAutomations } from './features.js';
 
 // Planning and power features: My work, sub-cards, bulk edit, saved views, sprints, time tracking,
@@ -138,7 +138,7 @@ proRouter.post('/boards/:id/views', (req, res) => {
   const name = str(req.body.name, 80) || fail(400, 'Name the view');
   const filter = JSON.stringify(req.body.filter && typeof req.body.filter === 'object' ? req.body.filter : {});
   if (filter.length > 5000) fail(400, 'That filter is too big');
-  const shared = req.body.shared && boardRole(board.id, req.user) !== 'viewer' ? 1 : 0;
+  const shared = req.body.shared && RANK[boardRole(board.id, req.user)] >= RANK.editor ? 1 : 0;
   const id = uuid();
   db.prepare('INSERT INTO saved_views (id, board_id, user_id, name, filter, shared, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(id, board.id, req.user.id, name, filter, shared, now());

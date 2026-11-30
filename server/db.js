@@ -397,6 +397,16 @@ function migrate() {
 }
 migrate();
 
+// Board roles v2 (viewer, commenter, editor, admin). Done once, outside the numbered migrations:
+// viewers could always comment, so they become commenters; co-owner shares become board admins.
+if (!db.prepare("SELECT 1 FROM app_settings WHERE key = 'board_roles_v2'").get()) {
+  db.transaction(() => {
+    db.exec(`UPDATE board_shares SET role = 'commenter' WHERE role = 'viewer';
+      UPDATE board_shares SET role = 'admin' WHERE role = 'owner';
+      INSERT INTO app_settings (key, value) VALUES ('board_roles_v2', '1');`);
+  })();
+}
+
 export const DEFAULT_LABELS = [
   { name: 'In progress', color: '#3b82f6' },
   { name: 'Cancelled', color: '#ef4444' },

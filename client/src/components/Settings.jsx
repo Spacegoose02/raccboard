@@ -13,6 +13,7 @@ import EmailSettings from './EmailSettings.jsx';
 import SignInSettings from './SignInSettings.jsx';
 import BackupSettings from './BackupSettings.jsx';
 import IntegrationSettings from './IntegrationSettings.jsx';
+import { canManage } from '../roles.js';
 
 // Every setting lives on this one page, grouped into sections.
 const SECTIONS = [
@@ -233,7 +234,9 @@ function UsersSettings() {
                   if (v !== null) act(() => api.patch(`/users/${u.id}`, { oidc_link: v }), v.trim() ? `${u.display_name} will be linked on their next ${ssoName} sign-in ✓` : 'Link cancelled ✓');
                 } },
                 (u.oidc || u.oidc_pending) && { label: 'Unlink single sign-on', onClick: () => confirm(`Unlink ${u.display_name} from ${ssoName}?${u.has_password ? '' : ' They have no password, so reset it so they can still sign in.'}`) && act(() => api.patch(`/users/${u.id}`, { oidc_unlink: true, oidc_link: '' }), 'Unlinked ✓') },
-                { label: u.role === 'admin' ? 'Make regular user' : 'Make admin', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' })) },
+                u.role !== 'admin' && { label: 'Make admin', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'admin' })) },
+                u.role !== 'user' && { label: 'Make regular user', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'user' })) },
+                u.role !== 'guest' && { label: 'Make guest (only boards shared with them)', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'guest' })) },
                 { label: 'Change username', onClick: () => setRenameFor(u) },
                 { label: 'Reset password', onClick: () => setResetFor(u) },
                 { label: 'Delete user', danger: true, onClick: () => confirm(`Delete ${u.display_name}? Their comments stay, unlinked from the account.`) && act(() => api.del(`/users/${u.id}`)) },
@@ -274,6 +277,7 @@ function UsersSettings() {
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="user">User</option>
             <option value="admin">Admin</option>
+            <option value="guest">Guest (only boards shared with them)</option>
           </select>
         </label>
       </div>
@@ -318,7 +322,7 @@ function BoardSettings({ initialBoardId }) {
   const [error, setError] = useState('');
 
   const loadBoards = useCallback(() => api.get('/boards').then((all) => {
-    const b = all.filter((x) => x.my_role === 'owner');
+    const b = all.filter((x) => canManage(x.my_role));
     setBoards(b);
     setSelected((cur) => (cur && b.some((x) => x.id === cur) ? cur : b[0]?.id || ''));
   }).catch((e) => setError(e.message)), []);
@@ -490,10 +494,10 @@ function TeamsSettings() {
         );
       })}
       {teams?.length === 0 && <p className="muted small">No teams yet.</p>}
-      <div className="row">
+      {me?.role !== 'guest' && <div className="row">
         <input placeholder="New team name, e.g. The Smiths" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
         <button className="btn primary" disabled={!name.trim()} onClick={create}>Create team</button>
-      </div>
+      </div>}
     </>
   );
 }

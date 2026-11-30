@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import * as oidc from 'openid-client';
 import { db, uuid, now, UPLOAD_DIR } from './db.js';
 import { rateLimiter } from './security.js';
+import { boardUsers } from './access.js';
 import { sendResetEmail, emailConfigured } from './email.js';
 
 const scrypt = promisify(scryptCb);
@@ -257,6 +258,7 @@ async function uniqueUsername(wanted) {
 /* ---------- Routes ---------- */
 
 export const authRouter = express.Router();
+const USER_ROLES = ['user', 'admin', 'guest'];
 authRouter.use(loadUser);
 
 authRouter.get('/auth/status', (req, res) => {
@@ -371,8 +373,17 @@ authRouter.get('/users/:id/photo', requireUser, (req, res) => {
 });
 
 // Everyone signed in can see who else is here (for comments, members and sharing).
+// Guests only see the people on boards shared with them.
 authRouter.get('/users', requireUser, (req, res) => {
-  res.json(db.prepare('SELECT * FROM users ORDER BY display_name COLLATE NOCASE').all().map((u) => publicUser(u, req.user)));
+  let users = db.prepare('SELECT * FROM users ORDER BY display_name COLLATE NOCASE').all();
+  if (req.user.role === 'guest') {
+    const boardIds = db.prepare(`SELECT board_id FROM board_shares WHERE user_id = ?
+      OR team_id IN (SELECT team_id FROM team_members WHERE user_id = ?)`).pluck().all(req.user.id, req.user.id);
+    const seen = new Set([req.user.id]);
+    for (const id of boardIds) boardUsers(id).forEach((u) => seen.add(u.id));
+    users = users.filter((u) => seen.has(u.id));
+  }
+  res.json(users.map((u) => publicUser(u, req.user)));
 });
 
 authRouter.post('/users', requireAdmin, async (req, res) => {
@@ -380,7 +391,7 @@ authRouter.post('/users', requireAdmin, async (req, res) => {
   checkUsername(username);
   checkPassword(req.body.password);
   const user = await createUser({
-    username, password: req.body.password, role: req.body.role === 'admin' ? 'admin' : 'user',
+    username, password: req.body.password, role: USER_ROLES.includes(req.body.role) ? req.body.role : 'user',
     display_name: cleanName(req.body.display_name, username), email: cleanEmail(req.body.email),
   });
   res.status(201).json(publicUser(user));
@@ -389,8 +400,9 @@ authRouter.post('/users', requireAdmin, async (req, res) => {
 authRouter.patch('/users/:id', requireAdmin, async (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id) || fail(404, 'User not found');
   if ('role' in req.body) {
-    const role = req.body.role === 'admin' ? 'admin' : 'user';
+    const role = USER_ROLES.includes(req.body.role) ? req.body.role : 'user';
     if (u.role === 'admin' && role !== 'admin' && adminCount() <= 1) fail(400, 'There must be at least one admin');
+    if (role === 'guest' && db.prepare('SELECT 1 FROM boards WHERE owner_id = ?').get(u.id)) fail(400, 'Transfer their boards to someone else before making them a guest');
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, u.id);
   }
   if ('display_name' in req.body) db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(cleanName(req.body.display_name, u.display_name), u.id);

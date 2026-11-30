@@ -16,7 +16,7 @@ A token acts as you, with your board permissions. It does not expire; revoke it 
 
 | Method & path | What it does |
 | --- | --- |
-| `GET /boards` | Boards you can see (`my_role` is viewer, editor or owner) |
+| `GET /boards` | Boards you can see (`my_role` is viewer, commenter, editor, admin or owner) |
 | `GET /boards/:id` | A board with its lists, cards, labels, people and fields |
 | `POST /boards/:id/lists` `{name}` | Add a list |
 | `POST /lists/:id/cards` `{title}` | Add a card to a list |
@@ -26,6 +26,12 @@ A token acts as you, with your board permissions. It does not expire; revoke it 
 | `GET /search?q=` | Full-text search across your boards |
 
 Errors come back as `{ "error": "message" }` with a 4xx or 5xx status.
+
+## Board roles and guests
+
+Roles, lowest to highest: **viewer** (read), **commenter** (read and comment), **editor** (change lists and cards), **admin** (also share, rename, archive, delete, webhooks). The board's owner has admin rights. Share with `PUT /boards/:id/shares {user_id | team_id, role}` (`owner` is accepted as an alias for `admin`). Too-low roles get `403`; no access at all gets `404`.
+
+Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}`). Guests only see boards shared with them and the people on those boards, are capped at editor, and get `403` when creating boards, copying or importing them, or creating teams.
 
 ## Webhooks
 

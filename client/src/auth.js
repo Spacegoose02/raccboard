@@ -59,3 +59,4 @@ export function setCurrentUser(user) {
 export const userById = (id) => state.users.find((u) => u.id === id) || (state.user?.id === id ? state.user : null);
 
 window.addEventListener('rb:signed-out', () => { if (state.user) { updateSettings({ authToken: '' }); set({ user: null }); } });
+export const getCurrentUser = () => state.user;

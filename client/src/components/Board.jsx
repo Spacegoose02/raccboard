@@ -37,6 +37,7 @@ const VIEWS = [
 const viewKey = (boardId) => `rackboard.view.${boardId}`;
 const savedView = (boardId) => { try { return localStorage.getItem(viewKey(boardId)) || 'board'; } catch { return 'board'; } };
 import { useAuth } from '../auth.js';
+import { canEdit as roleCanEdit, canManage, roleBadge } from '../roles.js';
 
 const LIST = 'list:';
 const CARD = 'card:';
@@ -341,8 +342,8 @@ export default function Board({ boardId, cardId }) {
   const toggleBoardComplete = () => attempt(() => api.patch(`/boards/${boardId}`, { completed: !board.completed_at }));
 
   const role = board.my_role;
-  const canEdit = role === 'editor' || role === 'owner';
-  const isOwner = role === 'owner';
+  const canEdit = roleCanEdit(role);
+  const isOwner = canManage(role);
   const filtering = isFiltering(filter);
   const shows = (card) => cardMatches(card, filter, me.id);
   const toggleIn = (key, id) => setFilter((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
@@ -367,7 +368,7 @@ export default function Board({ boardId, cardId }) {
             <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}</button>
           ))}
         </div>
-        {role !== 'owner' && <span className="badge plain role-badge" title="Your access to this board">{role === 'viewer' ? '👁 View only' : '✎ Editor'}</span>}
+        {roleBadge(role) && <span className="badge plain role-badge" title="Your access to this board">{roleBadge(role)}</span>}
         {board.completed_at && <span className="badge done">Completed {formatDate(board.completed_at.slice(0, 10))}</span>}
         {board.archived ? <span className="badge">Archived</span> : null}
         <div className="spacer" />

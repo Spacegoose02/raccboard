@@ -2,12 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.js';
 import { Avatar } from './Avatar.jsx';
+import { BOARD_ROLES, canManage } from '../roles.js';
 
-const ROLES = [
-  { id: 'viewer', label: 'Viewer', hint: 'can read and comment' },
-  { id: 'editor', label: 'Editor', hint: 'can change lists and cards' },
-  { id: 'owner', label: 'Co-owner', hint: 'can also share, rename and delete' },
-];
+const ROLES = BOARD_ROLES;
 
 // Who can open a board, and controls to share it with people or teams.
 export function SharePanel({ boardId, onChanged }) {
@@ -32,7 +29,7 @@ export function SharePanel({ boardId, onChanged }) {
   };
 
   if (!data) return <p className="muted">{error || 'Loading…'}</p>;
-  const isOwner = data.my_role === 'owner';
+  const isOwner = canManage(data.my_role);
   const sharedUserIds = new Set(data.shares.filter((s) => s.user_id).map((s) => s.user_id));
   const sharedTeamIds = new Set(data.shares.filter((s) => s.team_id).map((s) => s.team_id));
   const people = users.filter((u) => u.id !== data.owner?.id && !sharedUserIds.has(u.id));
@@ -56,7 +53,7 @@ export function SharePanel({ boardId, onChanged }) {
               </optgroup>
             )}
             <optgroup label="People">
-              {people.map((u) => <option key={u.id} value={`user:${u.id}`}>{u.display_name} (@{u.username})</option>)}
+              {people.map((u) => <option key={u.id} value={`user:${u.id}`}>{u.display_name} (@{u.username}){u.role === 'guest' ? ' · guest' : ''}</option>)}
             </optgroup>
           </select>
           <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role">
