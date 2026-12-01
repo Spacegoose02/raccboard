@@ -384,6 +384,29 @@ const migrations = [
   `
   ALTER TABLE users ADD COLUMN oidc_link_hint TEXT;
   `,
+  // v20: audit log. Activity keeps the card's title and the old/new value of a change, and
+  // survives the card being deleted (card_id becomes NULL instead of the row disappearing).
+  `
+  CREATE TABLE activity_new (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+    card_title TEXT,
+    actor TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    text TEXT NOT NULL,
+    field TEXT,
+    old_value TEXT,
+    new_value TEXT,
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO activity_new (id, board_id, card_id, card_title, actor, user_id, text, created_at)
+    SELECT a.id, a.board_id, a.card_id, (SELECT title FROM cards WHERE id = a.card_id), a.actor, a.user_id, a.text, a.created_at FROM activity a;
+  DROP TABLE activity;
+  ALTER TABLE activity_new RENAME TO activity;
+  CREATE INDEX idx_activity_card ON activity(card_id);
+  CREATE INDEX idx_activity_board ON activity(board_id, created_at);
+  `,
 ];
 
 function migrate() {
@@ -414,8 +437,33 @@ export const DEFAULT_LABELS = [
   { name: 'Done', color: '#22c55e' },
 ];
 
-// who: { name, id } of the signed-in user
-export function logActivity(boardId, cardId, who, text) {
-  db.prepare('INSERT INTO activity (id, board_id, card_id, actor, user_id, text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(uuid(), boardId, cardId, who.name, who.id || null, text, now());
+const AUDIT_VALUE_MAX = 4000;
+const auditValue = (v) => (v === undefined || v === null || v === '' ? null : String(v).slice(0, AUDIT_VALUE_MAX));
+
+// who: { name, id } of the signed-in user. change: optional { field, from, to } kept for the audit log.
+export function logActivity(boardId, cardId, who, text, change) {
+  const cardTitle = cardId ? db.prepare('SELECT title FROM cards WHERE id = ?').pluck().get(cardId) ?? null : null;
+  db.prepare(`INSERT INTO activity (id, board_id, card_id, card_title, actor, user_id, text, field, old_value, new_value, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(uuid(), boardId, cardId, cardTitle, who.name, who.id || null, text,
+      change?.field || null, auditValue(change?.from), auditValue(change?.to), now());
+}
+
+// One page of a board's activity, newest first. `before` is "<created_at>|<id>" of the last row shown.
+export function boardActivity(boardId, { before, userId, cardsOnly, limit = 50 } = {}) {
+  const n = Math.max(1, Math.min(200, Number(limit) || 50));
+  const where = ['a.board_id = ?'];
+  const args = [boardId];
+  if (before) {
+    const [at, id = ''] = String(before).split('|');
+    where.push('(a.created_at < ? OR (a.created_at = ? AND a.id > ?))');
+    args.push(at, at, id);
+  }
+  if (userId) { where.push('a.user_id = ?'); args.push(String(userId)); }
+  if (cardsOnly) where.push('a.card_title IS NOT NULL');
+  const rows = db.prepare(`SELECT a.* FROM activity a WHERE ${where.join(' AND ')}
+    ORDER BY a.created_at DESC, a.id LIMIT ?`).all(...args, n + 1);
+  const items = rows.slice(0, n);
+  const last = items[items.length - 1];
+  return { items, next: rows.length > n ? `${last.created_at}|${last.id}` : null };
 }
