@@ -9,6 +9,7 @@ import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARD
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { csvRouter } from './csv.js';
+import { chatRouter, githubPublicRouter } from './chat.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -36,7 +37,8 @@ api.use((req, res, next) => {
 // Trello exports and CSV imports can be large; everything else stays small.
 const bigJson = express.json({ limit: '50mb' });
 const smallJson = express.json({ limit: '2mb' });
-api.use((req, res, next) => (req.path === '/import/trello' || req.path.endsWith('/import/csv') ? bigJson : smallJson)(req, res, next));
+// GitHub webhooks need the raw body to check their signature, so they skip JSON parsing here.
+api.use((req, res, next) => (req.path.startsWith('/github/') ? next() : (req.path === '/import/trello' || req.path.endsWith('/import/csv') ? bigJson : smallJson)(req, res, next)));
 api.use(sameOriginWrites);
 
 api.get('/health', (_req, res) => res.json({ ok: true }));
@@ -46,6 +48,7 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use(feedRouter);
 // Public read-only board links and email-to-board are authenticated by their secret tokens.
 api.use(publicRouter);
+api.use(githubPublicRouter);
 api.use(authRouter);
 api.use(requireUser);
 api.use(withRequest);
@@ -64,6 +67,7 @@ api.use((req, res, next) => {
 api.use(sharingRouter);
 api.use(workspacesRouter);
 api.use(csvRouter);
+api.use(chatRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);

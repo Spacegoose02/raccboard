@@ -135,6 +135,7 @@
 
 ## Next (in review)
 
+- [ ] Slack and Discord: post board activity to channels (card changes, completions only, or everything), batched; GitHub: new issues and pull requests become cards, closing/merging completes them (Settings → API & webhooks)
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
 - [ ] Android push notifications for the inbox through Firebase Cloud Messaging (off until google-services.json and FCM_SERVICE_ACCOUNT are set); tap to open the card
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
