@@ -74,6 +74,7 @@ Open http://localhost:3000. One process serves both the built client and the API
 | `ANTHROPIC_API_KEY` | (unset) | Turns on the optional AI helpers (✨ Suggest steps on cards, ✨ Summary on boards). Card and board text is sent to Anthropic when someone uses them |
 | `AI_MODEL`      | `claude-opus-5-5` | Claude model the AI helpers use |
 | `AI_HOURLY_LIMIT` | `60`   | AI requests each user may make per hour |
+| `FCM_SERVICE_ACCOUNT` | (unset) | Firebase service-account JSON (or a path to it). Turns on Android push notifications, see [Push notifications](#push-notifications-android) |
 
 See [Accounts and sign-in](#accounts-and-sign-in) for the `OIDC_*` variables.
 
@@ -253,6 +254,16 @@ You can also build it in GitHub Actions: run the **Android APK** workflow manual
 For a signed release APK or a Google Play bundle (`npm run android:release`, `npm run android:aab`), see [docs/play-store.md](docs/play-store.md).
 
 `npm run icons` regenerates the PWA icons, Android launcher icons and splash screens from `scripts/icons.js`.
+
+### Push notifications (Android)
+
+The app can show your inbox (mentions, cards you're added to, due-date reminders) as phone notifications, even when it's closed. It uses Firebase Cloud Messaging and stays off until you set it up:
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project and add an **Android app** with the package name `app.rackboard`.
+2. Download its **google-services.json** and put it in `android/app/` before building the APK. In GitHub Actions, store the file's contents in a `GOOGLE_SERVICES_JSON` repository secret instead.
+3. In **Project settings → Service accounts**, choose **Generate new private key**. Give the server that JSON in `FCM_SERVICE_ACCOUNT`, either the JSON itself or a path to the file (for Docker, mount it and use the path).
+
+After that, the app asks for notification permission the next time you open it. Tapping a notification opens its card. Signing out on a phone stops its notifications.
 
 The API allows cross-origin requests so the app can reach it. `CORS_ORIGIN` (default `*`) narrows this down.
 

@@ -4,6 +4,7 @@ import { db, now, uuid } from './db.js';
 import { boardRole } from './access.js';
 import { sendNotificationEmail } from './email.js';
 import { PUBLIC_URL } from './dates.js';
+import { pushToUser } from './push.js';
 
 // In-app notifications: @mentions in comments, being added to a card, and due-date reminders
 // for cards you're a member of. Each one can also go out by email when SMTP is set up.
@@ -15,9 +16,13 @@ const cardLink = (boardId, cardId) => (PUBLIC_URL() ? `${PUBLIC_URL()}/#/b/${boa
  * @param {{ userId: string, kind: string, text: string, boardId?: string, cardId?: string, actor?: string, dedupe?: string }} n
  */
 export function notify({ userId, kind, boardId, cardId, actor, text, dedupe }) {
+  const nid = uuid();
   const r = db.prepare(`INSERT OR IGNORE INTO notifications (id, user_id, kind, board_id, card_id, actor, text, dedupe, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(uuid(), userId, kind, boardId || null, cardId || null, actor || null, text, dedupe || null, now());
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(nid, userId, kind, boardId || null, cardId || null, actor || null, text, dedupe || null, now());
   if (!r.changes) return;
+  const boardName = boardId ? db.prepare('SELECT name FROM boards WHERE id = ?').pluck().get(boardId) : null;
+  pushToUser(userId, { id: nid, title: boardName ? `Raccboard · ${boardName}` : 'Raccboard', body: text, boardId, cardId })
+    .catch((e) => console.warn('Push failed:', e.message));
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   if (user?.notify_email) {
     const link = cardLink(boardId, cardId);
