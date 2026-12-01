@@ -244,6 +244,33 @@ await call('DELETE', `/boards/${shared.id}`);
   check((await call('GET', '/push/status')).devices === 0, 'signing out removes the device');
 }
 
+// Slack/Discord channels and GitHub
+{
+  const { createHmac } = await import('node:crypto');
+  const gb = await call('POST', '/boards', { name: 'GitHub board' });
+  const gl = await call('POST', `/boards/${gb.id}/lists`, { name: 'Triage' });
+  const bad = await fetch(`${base}/boards/${gb.id}/chat-hooks`, { method: 'POST', headers, body: JSON.stringify({ url: 'http://127.0.0.1:9/x' }) });
+  check(bad.status === 400, 'chat channels only accept Slack or Discord webhook URLs');
+  const ch = await call('POST', `/boards/${gb.id}/chat-hooks`, { url: 'https://discord.com/api/webhooks/1/smoke', events: 'cards' });
+  check(ch.kind === 'discord' && !ch.url, 'a Discord channel is added and its URL is not echoed back');
+  const gh = await call('POST', `/boards/${gb.id}/github`, { list_id: gl.id });
+  check(gh.token && gh.secret, 'GitHub gives a payload URL and a secret');
+  const send = (event, payload, secret = gh.secret) => {
+    const raw = JSON.stringify(payload);
+    return fetch(`${base}/github/${gh.token}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GitHub-Event': event,
+      'X-Hub-Signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` }, body: raw });
+  };
+  const issue = { number: 42, title: 'Crash on save', html_url: 'https://github.com/acme/app/issues/42', user: { login: 'kim' } };
+  check((await send('issues', { action: 'opened', issue, repository: { full_name: 'acme/app' } }, 'wrong')).status === 401, 'GitHub requests with a bad signature are refused');
+  check((await send('issues', { action: 'opened', issue, repository: { full_name: 'acme/app' } })).ok, 'a signed GitHub event is accepted');
+  let gcard = (await call('GET', `/boards/${gb.id}`)).cards.find((c) => c.title === '#42 Crash on save');
+  check(gcard && gcard.list_id === gl.id, 'a new GitHub issue becomes a card');
+  await send('issues', { action: 'closed', issue, repository: { full_name: 'acme/app' } });
+  gcard = (await call('GET', `/boards/${gb.id}`)).cards.find((c) => c.id === gcard.id);
+  check(gcard.completed === 1, 'closing the issue completes the card');
+  await call('DELETE', `/boards/${gb.id}`);
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { canManage } from '../roles.js';
+import ChatGithubSettings from './ChatGithubSettings.jsx';
 
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 
@@ -12,6 +13,7 @@ export default function IntegrationSettings() {
       <p className="muted">Use a token as <code>Authorization: Bearer rb_…</code> with the REST API (see docs/API.md).</p>
       <Tokens />
       <Webhooks />
+      <ChatGithubSettings />
     </>
   );
 }
