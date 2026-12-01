@@ -26,6 +26,12 @@ jobs:
       # ubuntu-latest already ships the Android SDK (ANDROID_HOME is set).
       - run: npm ci
       - run: chmod +x android/gradlew
+      # Push notifications: the Firebase config is added only when the secret exists.
+      - name: Add google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
       - run: npm run android:apk
 
       # Signed release APK + Play Store bundle, only when the signing secrets exist.

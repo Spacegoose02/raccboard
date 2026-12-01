@@ -426,7 +426,18 @@ const migrations = [
   );
   CREATE INDEX idx_workspace_boards_ws ON workspace_boards(workspace_id);
   `,
-  // v22: mirrored cards (one card shown on other boards too)
+  // v22: Android push notification devices (Firebase Cloud Messaging tokens)
+  `
+  CREATE TABLE push_devices (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL DEFAULT 'android',
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_push_devices_user ON push_devices(user_id);
+  `,
+  // v23: mirrored cards (one card shown on other boards too)
   `
   CREATE TABLE card_mirrors (
     id TEXT PRIMARY KEY,

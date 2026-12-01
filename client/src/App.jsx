@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { APP_MASCOT, APP_NAME, IS_NATIVE } from './config.js';
+import { startPush } from './push.js';
 import { updateSettings, useSettings } from './settings.js';
 import { pendingCount } from './offline.js';
 import { CommandPalette } from './components/CommandPalette.jsx';
@@ -62,6 +63,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { if (!needsServer) refreshAuth(); }, [needsServer, serverUrl]);
+  useEffect(() => { if (auth.user) startPush(); }, [auth.user]);
 
   useEffect(() => {
     if (route.page !== 'board') document.title = route.page === 'settings' ? `Settings · ${APP_NAME}` : route.page === 'calendar' ? `Calendar · ${APP_NAME}` : route.page === 'me' ? `My work · ${APP_NAME}` : route.page === 'roadmap' ? `Roadmap · ${APP_NAME}` : APP_NAME;

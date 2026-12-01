@@ -21,7 +21,8 @@ export function NotificationBell() {
     load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
     document.addEventListener('visibilitychange', load);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', load); };
+    window.addEventListener('rb:notifications', load); // a push arrived while the app was open
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', load); window.removeEventListener('rb:notifications', load); };
   }, [load]);
 
   const openItem = async (n) => {

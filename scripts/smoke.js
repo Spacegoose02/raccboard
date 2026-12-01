@@ -235,6 +235,15 @@ await call('DELETE', `/boards/${shared.id}`);
   check(r.headers.get('content-type').startsWith('text/csv') && text.includes('From CSV,') && text.includes('2026-12-31'), 'CSV export includes the cards');
 }
 
+// Push notification devices (FCM is off in the smoke server)
+{
+  check((await call('GET', '/push/status')).enabled === false, 'push is off without FCM_SERVICE_ACCOUNT');
+  await call('POST', '/push/devices', { token: 'smoke-device-token' });
+  check((await call('GET', '/push/status')).devices === 1, 'the app can register a device');
+  await call('POST', '/push/devices/remove', { token: 'smoke-device-token' });
+  check((await call('GET', '/push/status')).devices === 0, 'signing out removes the device');
+}
+
 // Mirrored cards and the cross-board roadmap
 {
   const home = await call('POST', '/boards', { name: 'Mirror home' });
