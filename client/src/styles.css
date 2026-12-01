@@ -1007,3 +1007,6 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .workspace-head h2 { margin: 0; }
 .workspace-toggle { text-align: left; color: inherit; text-decoration: none; }
 .tile-file { margin-top: 6px; max-width: 100%; }
+
+/* Automation conditions */
+.rule-cond { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

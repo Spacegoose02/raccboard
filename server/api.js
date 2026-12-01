@@ -9,6 +9,7 @@ import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARD
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { csvRouter } from './csv.js';
+import { automationsRouter } from './automations.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -64,6 +65,7 @@ api.use((req, res, next) => {
 api.use(sharingRouter);
 api.use(workspacesRouter);
 api.use(csvRouter);
+api.use(automationsRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);

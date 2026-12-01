@@ -551,7 +551,7 @@ export default function Board({ boardId, cardId }) {
         <div className="drawer-backdrop" onClick={() => { setShowRules(false); load(); }}>
           <aside className="drawer wide-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head"><h3>⚡ Automation</h3><button className="icon-btn" onClick={() => { setShowRules(false); load(); }}>✕</button></div>
-            <Suspense fallback={<p className="muted">Loading…</p>}><Automations boardId={boardId} lists={data.lists} labels={data.labels} canEdit={canEdit} /></Suspense>
+            <Suspense fallback={<p className="muted">Loading…</p>}><Automations boardId={boardId} lists={data.lists} labels={data.labels} people={data.people} canEdit={canEdit} /></Suspense>
           </aside>
         </div>
       )}
