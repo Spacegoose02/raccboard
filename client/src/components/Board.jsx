@@ -112,6 +112,15 @@ export default function Board({ boardId, cardId }) {
     }
   }, [boardId]);
   useEffect(() => { load(); }, [load]);
+
+  // CSV: anyone can export; editors can add cards from a spreadsheet.
+  const importCsv = () => pickCsv(async (text) => {
+    try {
+      const r = await api.post(`/boards/${boardId}/import/csv`, { csv: text });
+      alert(`Imported ${r.cards} card${r.cards === 1 ? '' : 's'}${r.lists ? `, ${r.lists} new list${r.lists === 1 ? '' : 's'}` : ''}${r.skipped ? ` (${r.skipped} rows without a title skipped)` : ''}.`);
+      load();
+    } catch (e) { alert(e.message); }
+  });
   // Ctrl+Z only undoes things done on this board.
   useEffect(() => { clearUndo(); }, [boardId]);
   // Warm the lazy chunks once the board is up, so the service worker has them for offline use.
@@ -346,6 +355,10 @@ export default function Board({ boardId, cardId }) {
   const role = board.my_role;
   const canEdit = roleCanEdit(role);
   const isOwner = canManage(role);
+  const csvItems = [
+    { label: '⇩ Export cards as CSV', onClick: () => { window.location.href = apiUrl(`/boards/${boardId}/export.csv`); } },
+    canEdit && { label: '⇪ Import cards from CSV…', onClick: importCsv },
+  ];
   const filtering = isFiltering(filter);
   const shows = (card) => cardMatches(card, filter, me.id);
   const toggleIn = (key, id) => setFilter((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
@@ -390,6 +403,7 @@ export default function Board({ boardId, cardId }) {
         <button className="btn subtle wide-only" onClick={() => setShowSprints(true)} title="Sprints">🏃 Sprints</button>
         {isOwner && <button className="btn subtle wide-only" onClick={() => setShowExtras(true)} title="Public link, email to board and card aging">🔗 Link &amp; email</button>}
         {canEdit && <button className="btn subtle wide-only" onClick={() => setShowArchived(true)}>🗃 Archived items</button>}
+        <Menu className="wide-only" label="⇅ CSV" items={csvItems} />
         {isOwner && <button className="btn subtle wide-only" onClick={toggleLayout} title="Switch how cards look on this board">{board.layout === 'simple' ? '▤ Card view' : '☐ Box view'}</button>}
         {isOwner && <button className="btn subtle wide-only" onClick={toggleBoardComplete}>{board.completed_at ? '↺ Reopen board' : '✓ Complete board'}</button>}
         {canEdit && (
@@ -402,6 +416,7 @@ export default function Board({ boardId, cardId }) {
             isOwner && { label: '🔗 Link & email', onClick: () => setShowExtras(true) },
             { label: selecting ? '☑ Stop selecting' : '☑ Select cards', onClick: () => { setSelecting(!selecting); setSelected([]); } },
             { label: '🗃 Archived items', onClick: () => setShowArchived(true) },
+            ...csvItems,
             isOwner && { label: board.layout === 'simple' ? '▤ Card view' : '☐ Box view', onClick: toggleLayout },
             isOwner && { label: board.completed_at ? '↺ Reopen board' : '✓ Complete board', onClick: toggleBoardComplete },
           ]} />
@@ -928,4 +943,13 @@ function Swimlanes({ by, data, listOrder, cols, shows, ctx }) {
       ))}
     </div>
   );
+}
+
+// Opens a file picker for a .csv file and hands its text to onText.
+function pickCsv(onText) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.csv,text/csv';
+  input.onchange = async () => { const f = input.files?.[0]; if (f) onText(await f.text()); };
+  input.click();
 }

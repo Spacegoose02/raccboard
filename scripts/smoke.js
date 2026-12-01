@@ -226,6 +226,15 @@ await call('DELETE', `/boards/${shared.id}`);
   check((await call('GET', '/boards')).find((b) => b.id === board.id).workspace_id === null, 'deleting a workspace keeps its boards');
 }
 
+// CSV import and export
+{
+  const imported = await call('POST', `/boards/${board.id}/import/csv`, { csv: 'Title,List,Due date\nFrom CSV,CSV list,2026-12-31\n' });
+  check(imported.cards === 1 && imported.lists === 1, 'CSV import adds cards and lists');
+  const r = await fetch(`${base}/boards/${board.id}/export.csv`, { headers });
+  const text = await r.text();
+  check(r.headers.get('content-type').startsWith('text/csv') && text.includes('From CSV,') && text.includes('2026-12-31'), 'CSV export includes the cards');
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });

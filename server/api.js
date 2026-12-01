@@ -8,6 +8,7 @@ import { authRouter, publicUser, requireUser } from './auth.js';
 import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARDS_SQL, visibleParams, withRequest } from './access.js';
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
+import { csvRouter } from './csv.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -31,10 +32,10 @@ api.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
-// Trello exports can be large; everything else stays small.
+// Trello exports and CSV imports can be large; everything else stays small.
 const bigJson = express.json({ limit: '50mb' });
 const smallJson = express.json({ limit: '2mb' });
-api.use((req, res, next) => (req.path === '/import/trello' ? bigJson : smallJson)(req, res, next));
+api.use((req, res, next) => (req.path === '/import/trello' || req.path.endsWith('/import/csv') ? bigJson : smallJson)(req, res, next));
 api.use(sameOriginWrites);
 
 api.get('/health', (_req, res) => res.json({ ok: true }));
@@ -60,6 +61,7 @@ api.use((req, res, next) => {
 });
 api.use(sharingRouter);
 api.use(workspacesRouter);
+api.use(csvRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);
