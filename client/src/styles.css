@@ -1007,3 +1007,13 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .workspace-head h2 { margin: 0; }
 .workspace-toggle { text-align: left; color: inherit; text-decoration: none; }
 .tile-file { margin-top: 6px; max-width: 100%; }
+
+/* Intake forms */
+.form-row { padding: 10px 0; border-bottom: 1px solid var(--border); gap: 6px; }
+.row.wrap { flex-wrap: wrap; }
+.form-q { padding: 8px; border: 1px solid var(--border); border-radius: 8px; gap: 6px; }
+.public-form { max-width: 640px; margin: 0 auto; }
+.public-form .panel { padding: 24px; border-top: 4px solid var(--board-accent, var(--accent)); }
+.public-form .field { display: flex; flex-direction: column; gap: 4px; }
+.form-intro { white-space: pre-wrap; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }

@@ -15,6 +15,7 @@ import SignIn from './components/SignIn.jsx';
 const CalendarView = lazy(() => import('./components/CalendarView.jsx'));
 const MyWork = lazy(() => import('./components/MyWork.jsx'));
 const PublicBoard = lazy(() => import('./components/PublicBoard.jsx'));
+const PublicForm = lazy(() => import('./components/Forms.jsx'));
 import { Avatar } from './components/Avatar.jsx';
 import { Menu } from './components/ui.jsx';
 
@@ -24,6 +25,7 @@ function parse(hash) {
   if (parts[0] === 'calendar') return { page: 'calendar' };
   if (parts[0] === 'me') return { page: 'me' };
   if (parts[0] === 'p' && parts[1]) return { page: 'public', token: parts[1] };
+  if (parts[0] === 'f' && parts[1]) return { page: 'form', token: parts[1] };
   if (parts[0] === 'reset' && parts[1]) return { page: 'reset', token: parts[1] };
   if (parts[0] === 'settings') return { page: 'settings', boardId: parts[1] === 'board' ? parts[2] : null };
   if (parts[0] === 'b' && parts[1]) return { page: 'board', boardId: parts[1], cardId: parts[2] === 'c' ? parts[3] : null };
@@ -69,6 +71,7 @@ export default function App() {
 
   let content;
   if (needsServer) content = <ServerSetup onDone={() => { window.location.hash = '/'; }} />;
+  else if (route.page === 'form') content = <Suspense fallback={<div className="page"><p className="muted">Loading…</p></div>}><PublicForm token={route.token} /></Suspense>;
   else if (route.page === 'public') content = <Suspense fallback={<div className="page"><p className="muted">Loading…</p></div>}><PublicBoard token={route.token} /></Suspense>;
   else if (auth.loading) content = <div className="page"><p className="muted">Loading…</p></div>;
   else if (auth.error && !auth.user) {

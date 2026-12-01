@@ -244,6 +244,26 @@ await call('DELETE', `/boards/${shared.id}`);
   check((await call('GET', '/push/status')).devices === 0, 'signing out removes the device');
 }
 
+// Public intake forms
+{
+  const fb = await call('POST', '/boards', { name: 'Form board' });
+  const fl = await call('POST', `/boards/${fb.id}/lists`, { name: 'Requests' });
+  const form = await call('POST', `/boards/${fb.id}/forms`, { title: 'Ask us', list_id: fl.id, fields: [
+    { label: 'What do you need?', type: 'text', required: true }, { label: 'Details', type: 'textarea' }] });
+  check(form.token && form.fields[0].maps_to === 'title', 'a board admin creates a form');
+  const pub = await fetch(`${base}/forms/${form.token}`);
+  check(pub.ok && (await pub.json()).fields.length === 2, 'anyone can open the form without signing in');
+  const post = (body) => fetch(`${base}/forms/${form.token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  check((await post({ answers: {} })).status === 400, 'required questions are checked');
+  check((await post({ answers: { q1: 'New fence', q2: 'Back garden' } })).status === 201, 'a response is accepted without signing in');
+  await post({ answers: { q1: 'Spam' }, website: 'http://spam' });
+  const fd = await call('GET', `/boards/${fb.id}`);
+  check(fd.cards.length === 1 && fd.cards[0].title === 'New fence' && fd.cards[0].list_id === fl.id, 'a response becomes a card; the honeypot catches bots');
+  await call('PATCH', `/forms/${form.id}`, { enabled: false });
+  check((await fetch(`${base}/forms/${form.token}`)).status === 404, 'a closed form is not found');
+  await call('DELETE', `/boards/${fb.id}`);
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });

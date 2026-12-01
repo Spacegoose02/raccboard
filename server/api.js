@@ -9,6 +9,7 @@ import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARD
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { csvRouter } from './csv.js';
+import { formsRouter, publicFormsRouter } from './forms.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -46,6 +47,7 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use(feedRouter);
 // Public read-only board links and email-to-board are authenticated by their secret tokens.
 api.use(publicRouter);
+api.use(publicFormsRouter);
 api.use(authRouter);
 api.use(requireUser);
 api.use(withRequest);
@@ -64,6 +66,7 @@ api.use((req, res, next) => {
 api.use(sharingRouter);
 api.use(workspacesRouter);
 api.use(csvRouter);
+api.use(formsRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);
