@@ -1001,3 +1001,9 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .change-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
 .change-cols pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow-y: auto; margin: 2px 0 0; padding: 6px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; }
 @media (max-width: 600px) { .change-cols { grid-template-columns: 1fr; } .activity-modal { padding: 16px; } }
+
+/* Workspaces on the home screen */
+.workspace-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.workspace-head h2 { margin: 0; }
+.workspace-toggle { text-align: left; color: inherit; text-decoration: none; }
+.tile-file { margin-top: 6px; max-width: 100%; }

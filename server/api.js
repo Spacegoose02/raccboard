@@ -7,6 +7,7 @@ import { db, uuid, now, logActivity, boardActivity, DEFAULT_LABELS, UPLOAD_DIR, 
 import { authRouter, publicUser, requireUser } from './auth.js';
 import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARDS_SQL, visibleParams, withRequest } from './access.js';
 import { sharingRouter } from './sharing.js';
+import { workspacesRouter } from './workspaces.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -58,6 +59,7 @@ api.use((req, res, next) => {
   next();
 });
 api.use(sharingRouter);
+api.use(workspacesRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);
@@ -122,11 +124,12 @@ const nextPos = (table, col, parent) =>
 api.get('/boards', (req, res) => {
   const boards = db.prepare(`
     SELECT b.*, (SELECT display_name FROM users WHERE id = b.owner_id) AS owner_name,
+      (SELECT workspace_id FROM workspace_boards WHERE user_id = ? AND board_id = b.id) AS workspace_id,
       (SELECT COUNT(*) FROM cards c JOIN lists l ON l.id = c.list_id
         WHERE l.board_id = b.id AND c.archived = 0 AND l.archived = 0) AS card_count,
       (SELECT COUNT(*) FROM cards c JOIN lists l ON l.id = c.list_id
         WHERE l.board_id = b.id AND c.archived = 0 AND l.archived = 0 AND c.completed = 1) AS done_count
-    FROM boards b WHERE ${VISIBLE_BOARDS_SQL} ORDER BY b.position, b.created_at`).all(...visibleParams(req.user))
+    FROM boards b WHERE ${VISIBLE_BOARDS_SQL} ORDER BY b.position, b.created_at`).all(req.user.id, ...visibleParams(req.user))
     .map((b) => { const my_role = boardRole(b.id, req.user); return { ...b, my_role, ...(RANK[my_role] >= RANK.admin ? {} : { public_token: null, inbound_token: null }) }; });
   res.json(boards);
 });
