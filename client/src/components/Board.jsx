@@ -27,6 +27,7 @@ const CalendarView = lazy(() => import('./CalendarView.jsx'));
 const TimelineView = lazy(() => import('./TimelineView.jsx'));
 const BoardSummary = lazy(() => import('./BoardSummary.jsx'));
 const ActivityFeed = lazy(() => import('./ActivityFeed.jsx'));
+const BoardWiki = lazy(() => import('./BoardWiki.jsx'));
 const Automations = lazy(() => import('./Automations.jsx'));
 
 const VIEWS = [
@@ -35,6 +36,7 @@ const VIEWS = [
   { id: 'calendar', label: '📅 Calendar' },
   { id: 'timeline', label: '▤ Timeline' },
   { id: 'report', label: '📊 Reports' },
+  { id: 'wiki', label: '📖 Wiki' },
 ];
 const viewKey = (boardId) => `rackboard.view.${boardId}`;
 const savedView = (boardId) => { try { return localStorage.getItem(viewKey(boardId)) || 'board'; } catch { return 'board'; } };
@@ -145,6 +147,8 @@ export default function Board({ boardId, cardId }) {
     let pending;
     es.addEventListener('change', () => { clearTimeout(pending); pending = setTimeout(load, 250); });
     es.addEventListener('presence', (e) => setViewers(JSON.parse(e.data)));
+    // Live co-editing: hand other people's edits to whichever editor has that document open.
+    es.addEventListener('collab', (e) => window.dispatchEvent(new CustomEvent('rb:collab', { detail: JSON.parse(e.data) })));
     return () => { clearTimeout(pending); es.close(); };
   }, [boardId, load]);
 
@@ -486,6 +490,7 @@ export default function Board({ boardId, cardId }) {
       <Suspense fallback={<p className="muted loading-view">Loading…</p>}>
         {view === 'list' && <ListView data={data} cards={data.cards.filter(shows)} ctx={ctx} />}
         {view === 'timeline' && <TimelineView data={data} cards={data.cards.filter(shows)} ctx={ctx} />}
+        {view === 'wiki' && <Suspense fallback={<p className="muted">Loading…</p>}><BoardWiki boardId={boardId} canEdit={canEdit} /></Suspense>}
         {view === 'report' && <ReportView boardId={boardId} refreshKey={reportKey} />}
         {view === 'board' && lanes && !ctx.simple && <Swimlanes by={lanes} data={data} listOrder={listOrder} cols={cols} shows={shows} ctx={ctx} sensors={sensors} reload={load} />}
         {view === 'calendar' && <CalendarView boardId={boardId} keep={keepEvent} canEdit={canEdit} onChanged={load} />}

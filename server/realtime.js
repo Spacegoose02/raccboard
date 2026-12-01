@@ -19,6 +19,9 @@ function send(boardId, event, data, skipClientId) {
   }
 }
 
+// For other modules (live co-editing): send an event to everyone on a board, except one tab.
+export const broadcast = (boardId, event, data, skipClientId) => send(String(boardId), event, data, skipClientId);
+
 function presence(boardId) {
   const seen = new Map();
   for (const s of streams.get(boardId) || []) seen.set(s.user.id, s.user);
