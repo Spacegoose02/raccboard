@@ -60,6 +60,15 @@ Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}
 
 Each inbox notification is pushed with `data`: `notification_id`, `board_id`, `card_id`.
 
+## AI helpers
+
+Off unless the server has `ANTHROPIC_API_KEY` (`GET /ai/status`). Limited to `AI_HOURLY_LIMIT` requests per user per hour. Nothing is changed by these calls; the app applies what the person accepts.
+
+- `GET /cards/:id/ai/checklist` → `{items}`; `GET /boards/:id/ai/summary` → `{summary}`.
+- `POST /boards/:id/ai/cards {text}` (editors) → `{cards: [{title, description, list_id, due_date, checklist}]}` proposed from pasted notes.
+- `POST /boards/:id/ai/triage {list_id?}` (editors) → `{suggestions: [{card_id, title, list_id, label_ids, priority, reason}]}` for open cards without labels (or the cards in `list_id`).
+- `GET /sprints/:id/ai/summary` → `{summary, stats: {cards, done, points, points_done}}`.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

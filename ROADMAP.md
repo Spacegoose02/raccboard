@@ -135,6 +135,7 @@
 
 ## Next (in review)
 
+- [ ] More AI helpers (✨ AI menu, needs ANTHROPIC_API_KEY): turn pasted notes into reviewed cards with lists, due dates and steps; triage unlabeled cards (suggested list, labels, priority, apply one or all); sprint summaries for standups and retros
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
 - [ ] Android push notifications for the inbox through Firebase Cloud Messaging (off until google-services.json and FCM_SERVICE_ACCOUNT are set); tap to open the card
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
