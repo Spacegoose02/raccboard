@@ -47,6 +47,11 @@ Roles, lowest to highest: **viewer** (read), **commenter** (read and comment), *
 
 Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}`). Guests only see boards shared with them and the people on those boards, are capped at editor, and get `403` when creating boards, copying or importing them, or creating teams.
 
+## CSV export and import
+
+- `GET /boards/:id/export.csv` (viewers and up): one row per open card with List, Title, Description, Labels, Members, Start date, Due date, Completed, Priority, Estimate, Created, Card ID. UTF-8 with a BOM; cells starting with = + - @ get a leading apostrophe so spreadsheets don't run them.
+- `POST /boards/:id/import/csv {csv}` (editors and up): adds each row as a new card and returns `{cards, lists, labels, skipped}`. A Title (or Name) column is required; the others are optional and also accept common names (Status, Assignee, Deadline, Tags…). Lists and labels are matched by name or created; members are matched by username or display name among people on the board. Up to 5000 rows. Calendar feeds (iCal) are under Settings → Calendar.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:
