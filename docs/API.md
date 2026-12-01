@@ -60,6 +60,13 @@ Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}
 
 Each inbox notification is pushed with `data`: `notification_id`, `board_id`, `card_id`.
 
+## Mirrored cards and roadmap
+
+- `POST /cards/:id/mirrors {list_id}`: show the card on another board too (editor on both boards). Returns the card's mirrors. `GET /cards/:id` includes `mirrors`.
+- `POST /mirrors/:id/move {list_id, index}` moves a mirror on its board; `DELETE /mirrors/:id` removes it (editors of either board).
+- In `GET /boards/:id`, mirrored cards carry `mirror_id`, `origin_board_id` and `origin_board_name`. They only appear for people who can open the card's home board.
+- `GET /roadmap` (`?epics=1` for epics only): per visible board, dated cards and epics with `start`, `end`, `epic`, `progress`, `parent_id`.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:
