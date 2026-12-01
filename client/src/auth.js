@@ -2,6 +2,7 @@ import { clearOffline, pendingCount, writeCache } from './offline.js';
 import { clearUndo } from './undo.js';
 import { useSyncExternalStore } from 'react';
 import { api } from './api.js';
+import { stopPush } from './push.js';
 import { getSettings, updateSettings } from './settings.js';
 
 // Shared sign-in state: { loading, setupRequired, user, signup, oidc, users }
@@ -45,6 +46,7 @@ export const resetPassword = async (token, password) => accept(await api.post('/
 export async function signOut() {
   const n = pendingCount();
   if (n && !confirm(`${n} change${n === 1 ? '' : 's'} made offline ${n === 1 ? 'has' : 'have'} not synced yet and will be lost. Sign out anyway?`)) return;
+  await stopPush();
   try { await api.post('/auth/logout'); } catch { /* already gone */ }
   updateSettings({ authToken: '' });
   clearOffline(); // cached boards and unsent edits belong to the signed-out account
