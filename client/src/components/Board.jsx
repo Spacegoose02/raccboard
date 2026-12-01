@@ -26,6 +26,8 @@ const ListView = lazy(() => import('./ListView.jsx'));
 const CalendarView = lazy(() => import('./CalendarView.jsx'));
 const TimelineView = lazy(() => import('./TimelineView.jsx'));
 const BoardSummary = lazy(() => import('./BoardSummary.jsx'));
+const TextToCards = lazy(() => import('./AiPlanning.jsx').then((m) => ({ default: m.TextToCards })));
+const Triage = lazy(() => import('./AiPlanning.jsx').then((m) => ({ default: m.Triage })));
 const ActivityFeed = lazy(() => import('./ActivityFeed.jsx'));
 const Automations = lazy(() => import('./Automations.jsx'));
 
@@ -56,6 +58,7 @@ export default function Board({ boardId, cardId }) {
   const [showArchived, setShowArchived] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [aiTool, setAiTool] = useState(null); // 'cards' | 'triage'
   const [showActivity, setShowActivity] = useState(false);
   const aiOn = useAiEnabled();
   const [showRules, setShowRules] = useState(false);
@@ -395,7 +398,11 @@ export default function Board({ boardId, cardId }) {
           })}
           {data.people.length > 6 && <span className="more-people">+{data.people.length - 6}</span>}
         </div>
-        {aiOn && <button className="btn subtle wide-only" onClick={() => setShowSummary(true)} title="AI summary of this board">✨ Summary</button>}
+        {aiOn && <Menu className="wide-only" label="✨ AI" items={[
+          { label: '✨ Board summary', onClick: () => setShowSummary(true) },
+          canEdit && { label: '✨ Cards from text…', onClick: () => setAiTool('cards') },
+          canEdit && { label: '✨ Triage cards…', onClick: () => setAiTool('triage') },
+        ]} />}
         <button className="btn subtle wide-only" onClick={() => setShowActivity(true)} title="Who changed what, and when">🕘 Activity</button>
         <button className="btn subtle" onClick={() => setShowShare(true)}>👪 {isOwner ? 'Share' : 'Members'}</button>
         {isOwner && <button className="btn subtle wide-only" onClick={() => setShowBg(true)}>🖼 Background</button>}
@@ -414,6 +421,8 @@ export default function Board({ boardId, cardId }) {
             { label: '⚡ Automation', onClick: () => setShowRules(true) },
             { label: '🏃 Sprints', onClick: () => setShowSprints(true) },
             { label: '🕘 Activity', onClick: () => setShowActivity(true) },
+            aiOn && { label: '✨ Cards from text…', onClick: () => setAiTool('cards') },
+            aiOn && { label: '✨ Triage cards…', onClick: () => setAiTool('triage') },
             isOwner && { label: '🔗 Link & email', onClick: () => setShowExtras(true) },
             { label: selecting ? '☑ Stop selecting' : '☑ Select cards', onClick: () => { setSelecting(!selecting); setSelected([]); } },
             { label: '🗃 Archived items', onClick: () => setShowArchived(true) },
@@ -546,6 +555,8 @@ export default function Board({ boardId, cardId }) {
         </Suspense>
       )}
       {showActivity && <Suspense fallback={null}><ActivityFeed boardId={boardId} people={data.people} onClose={() => setShowActivity(false)} /></Suspense>}
+      {aiTool === 'cards' && <Suspense fallback={null}><TextToCards boardId={boardId} lists={data.lists} onClose={() => setAiTool(null)} onDone={load} /></Suspense>}
+      {aiTool === 'triage' && <Suspense fallback={null}><Triage boardId={boardId} lists={data.lists} labels={data.labels} onClose={() => setAiTool(null)} onDone={load} /></Suspense>}
       {showSummary && <Suspense fallback={null}><BoardSummary boardId={boardId} onClose={() => setShowSummary(false)} /></Suspense>}
       {showShare && <ShareDialog boardId={boardId} onClose={() => setShowShare(false)} onChanged={load} />}
       {showRules && (
