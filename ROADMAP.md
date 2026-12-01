@@ -128,6 +128,8 @@
 
 ## Next (in review)
 
+- [ ] Board activity feed and audit log (🕘 Activity): who changed what and when, with old → new values for titles, dates, priority, lists and descriptions; filter by person; history kept after a card is deleted
+
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
 - [ ] My work page across every board, saved views, bulk select and edit, swimlanes (member, label, priority, sprint, parent)
 - [ ] Sprints with carry-over, Reports view (workload, priority, throughput, cycle time, burndown)

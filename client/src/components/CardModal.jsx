@@ -9,6 +9,7 @@ import { COLORS } from '../config.js';
 import { dueStatus, formatDate, timeAgo } from '../dates.js';
 import { CardCover, ColorPicker, CompleteCircle, Composer, InlineEdit, Menu, Popover } from './ui.jsx';
 import { useAuth, userById } from '../auth.js';
+import { ChangeDetail } from './ActivityFeed.jsx';
 import { Avatar } from './Avatar.jsx';
 import { useAiEnabled } from '../ai.js';
 import EmailCard from './EmailCard.jsx';
@@ -548,7 +549,8 @@ function CommentsAndActivity({ card, comments, activity, run, onDirty }) {
               ) : (
                 <>
                   <div><b>{name}</b> {f.text}</div>
-                  <div className="muted small">{timeAgo(f.created_at)}</div>
+                  <ChangeDetail entry={f} />
+                  <div className="muted small" title={new Date(f.created_at).toLocaleString()}>{timeAgo(f.created_at)}</div>
                 </>
               )}
             </div>
