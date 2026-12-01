@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAiEnabled } from '../ai.js';
 import {
-  DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, pointerWithin, rectIntersection, useSensor, useSensors,
+  DndContext, DragOverlay, KeyboardSensor, useDraggable, useDroppable, MouseSensor, TouchSensor, closestCenter, pointerWithin, rectIntersection, useSensor, useSensors,
 } from '@dnd-kit/core';
 import {
   SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
@@ -9,6 +9,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { api, apiUrl, CLIENT_ID } from '../api.js';
 import { clearUndo, pushUndo } from '../undo.js';
+import { dropIndex, laneMoves } from '../lanes.js';
 import { fieldText } from './CustomFields.jsx';
 import { APP_NAME } from '../config.js';
 import { navigate } from '../router.js';
@@ -486,7 +487,7 @@ export default function Board({ boardId, cardId }) {
         {view === 'list' && <ListView data={data} cards={data.cards.filter(shows)} ctx={ctx} />}
         {view === 'timeline' && <TimelineView data={data} cards={data.cards.filter(shows)} ctx={ctx} />}
         {view === 'report' && <ReportView boardId={boardId} refreshKey={reportKey} />}
-        {view === 'board' && lanes && !ctx.simple && <Swimlanes by={lanes} data={data} listOrder={listOrder} cols={cols} shows={shows} ctx={ctx} />}
+        {view === 'board' && lanes && !ctx.simple && <Swimlanes by={lanes} data={data} listOrder={listOrder} cols={cols} shows={shows} ctx={ctx} sensors={sensors} reload={load} />}
         {view === 'calendar' && <CalendarView boardId={boardId} keep={keepEvent} canEdit={canEdit} onChanged={load} />}
       </Suspense>
       {view === 'board' && !(lanes && !ctx.simple) && <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
@@ -897,10 +898,12 @@ function ArchivedDrawer({ boardId, onClose, onChanged }) {
   );
 }
 
-// Rows of lists grouped by member, label, priority, sprint or parent card. Click to open; drag is
-// off here because a drop would also have to change the lane's value.
-function Swimlanes({ by, data, listOrder, cols, shows, ctx }) {
+// Rows of lists grouped by member, label, priority, sprint or parent card. Dragging a card into
+// another cell moves it to that list and gives it that lane's value (member, label, priority…).
+function Swimlanes({ by, data, listOrder, cols, shows, ctx, sensors, reload }) {
   const [folded, setFolded] = useState({});
+  const [dragging, setDragging] = useState(null); // { cardId, laneKey }
+  const [busy, setBusy] = useState(false);
   const lanes = useMemo(() => {
     const cards = data.cards.filter((c) => !c.is_template && shows(c));
     const make = (key, name, test, color) => ({ key, name, color, has: test });
@@ -915,8 +918,34 @@ function Swimlanes({ by, data, listOrder, cols, shows, ctx }) {
     }
     return defs.map((d) => ({ ...d, cards: cards.filter(d.has) })).filter((d) => d.cards.length || d.key !== 'none');
   }, [by, data, shows, ctx.sprintsById]);
+  const onDragEnd = async ({ over }) => {
+    const drag = dragging;
+    setDragging(null);
+    if (!drag || !over) return;
+    const [, toLane, toList] = String(over.id).split('|');
+    const card = ctx.cardsById[drag.cardId];
+    if (!card || (toLane === drag.laneKey && toList === card.list_id)) return;
+    const lane = lanes.find((l) => l.key === toLane);
+    const calls = laneMoves(by, drag.laneKey, toLane, card);
+    setBusy(true);
+    try {
+      if (toList !== card.list_id || calls.length) {
+        const index = dropIndex(cols[toList] || [], (lane?.cards || []).map((c) => c.id), card.id);
+        if (toList !== card.list_id) await api.post(`/cards/${card.id}/move`, { list_id: toList, index });
+      }
+      for (const c of calls) await api[c.method](c.path, c.body);
+    } catch (e) {
+      alert(`Could not move card: ${e.message}`);
+    }
+    setBusy(false);
+    reload();
+  };
+  const canDrag = ctx.canEdit && !ctx.selecting && !busy;
   return (
-    <div className="swimlanes">
+    <DndContext sensors={sensors} collisionDetection={pointerWithin}
+      onDragStart={({ active }) => { navigator.vibrate?.(12); const [, laneKey, cardId] = String(active.id).split('|'); setDragging({ laneKey, cardId }); }}
+      onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+    <div className={`swimlanes ${busy ? 'busy' : ''}`}>
       {lanes.map((lane) => (
         <section key={lane.key} className="swimlane">
           <button className="lane-head" onClick={() => setFolded((f) => ({ ...f, [lane.key]: !f[lane.key] }))}>
@@ -931,10 +960,14 @@ function Swimlanes({ by, data, listOrder, cols, shows, ctx }) {
                 if (!list) return null;
                 const ids = (cols[id] || []).filter((cid) => lane.cards.some((c) => c.id === cid));
                 return (
-                  <div key={id} className="list lane-list">
+                  <LaneCell key={id} id={`cell|${lane.key}|${id}`} className="list lane-list">
                     <div className="list-head"><span className="list-name">{list.name}</span><span className="list-count">{ids.length}</span></div>
-                    <div className="cards">{ids.map((cid) => ctx.cardsById[cid] && <CardFace key={cid} card={ctx.cardsById[cid]} ctx={ctx} />)}</div>
-                  </div>
+                    <div className="cards">{ids.map((cid) => ctx.cardsById[cid] && (
+                      <LaneCard key={cid} id={`card|${lane.key}|${cid}`} disabled={!canDrag} hidden={dragging?.cardId === cid && dragging?.laneKey === lane.key}>
+                        <CardFace card={ctx.cardsById[cid]} ctx={ctx} />
+                      </LaneCard>
+                    ))}</div>
+                  </LaneCell>
                 );
               })}
             </div>
@@ -942,7 +975,19 @@ function Swimlanes({ by, data, listOrder, cols, shows, ctx }) {
         </section>
       ))}
     </div>
+    <DragOverlay>{dragging && ctx.cardsById[dragging.cardId] ? <CardFace card={ctx.cardsById[dragging.cardId]} ctx={ctx} overlay /> : null}</DragOverlay>
+    </DndContext>
   );
+}
+
+function LaneCell({ id, className, children }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return <div ref={setNodeRef} className={`${className} ${isOver ? 'drop-target' : ''}`}>{children}</div>;
+}
+
+function LaneCard({ id, disabled, hidden, children }) {
+  const { setNodeRef, attributes, listeners } = useDraggable({ id, disabled });
+  return <div ref={setNodeRef} {...attributes} {...listeners} style={{ opacity: hidden ? 0.35 : 1 }}>{children}</div>;
 }
 
 // Opens a file picker for a .csv file and hands its text to onText.
