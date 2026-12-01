@@ -992,6 +992,16 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .sso-dialog p { margin: -6px 0 0; }
 .sso-dialog-actions { justify-content: flex-end; gap: 8px; }
 
+/* Board activity feed / audit log */
+.activity-modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.activity-filters { gap: 12px; align-items: center; flex-wrap: wrap; }
+.activity-day { margin: 8px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, inherit); }
+.change-line { overflow-wrap: anywhere; }
+.change-block summary { cursor: pointer; }
+.change-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.change-cols pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow-y: auto; margin: 2px 0 0; padding: 6px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; }
+@media (max-width: 600px) { .change-cols { grid-template-columns: 1fr; } .activity-modal { padding: 16px; } }
+
 /* Workspaces on the home screen */
 .workspace-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .workspace-head h2 { margin: 0; }

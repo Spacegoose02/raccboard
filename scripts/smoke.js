@@ -184,6 +184,20 @@ check(nobody.status === 400, 'cannot add a member who has no access');
 await call('DELETE', `/teams/${team.id}`);
 await call('DELETE', `/boards/${shared.id}`);
 
+// Activity feed / audit log
+{
+  const al = await call('POST', `/boards/${board.id}/lists`, { name: 'Audit' });
+  const ac = await call('POST', `/lists/${al.id}/cards`, { title: 'Audited' });
+  await call('PATCH', `/cards/${ac.id}`, { due_date: '2026-12-24' });
+  const feed = await call('GET', `/boards/${board.id}/activity?cards=1`);
+  check(feed.items[0]?.field === 'due_date' && feed.items[0].new_value === '2026-12-24' && feed.items[0].card_title === 'Audited', 'activity feed records old and new values');
+  await call('DELETE', `/cards/${ac.id}`);
+  const after = await call('GET', `/boards/${board.id}/activity?cards=1`);
+  check(after.items[0]?.text.startsWith('deleted the card') && after.items.filter((a) => a.card_title === 'Audited').length >= 3, 'card history survives deleting the card');
+  const page = await call('GET', `/boards/${board.id}/activity?limit=1`);
+  check(page.items.length === 1 && page.next, 'activity feed pages');
+}
+
 // Workspaces (personal folders on the home screen)
 {
   const ws = await call('POST', '/workspaces', { name: 'Smoke folder' });
