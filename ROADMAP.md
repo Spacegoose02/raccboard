@@ -86,10 +86,17 @@
 
 - [x] Fix: card detail on phones no longer turns see-through below the first screen (Checklist, Time, Dependencies); Time and Dependencies now sit under the Checklist
 
-## v1.6.0
+## v1.6.0 (released 2026-11-15)
 
 - [x] Settings → Sign-in: add an OIDC sign-in provider (TinyAuth, Authelia, Authentik…) from the app, with discovery, extra scopes, auto-create and show-on-sign-in toggles
 - [x] Link existing accounts to single sign-on: users link/unlink their own; admins pre-link by provider username or email, or unlink
+
+## v1.7.0 (released 2026-12-01)
+
+- [x] Board activity feed and audit log (🕘 Activity): who changed what and when, with old → new values for titles, dates, priority, lists and descriptions; filter by person; history kept after a card is deleted
+- [x] Workspaces: your own folders on the home screen (📁 New workspace), with collapse, rename, reorder and "Move to workspace" on any board you can open, including shared ones
+- [x] Board roles: viewer (read only), commenter, editor and admin, enforced on the server; existing viewers become commenters and co-owners become admins. Guest accounts (admin sets them) see only boards shared with them, can be at most editors, and can't create boards or teams
+- [x] CSV export and import of a board's cards (⇅ CSV): Excel-friendly export; import matches lists, labels and members by name, reads common headers (Name, Status, Assignee, Deadline…), commas or semicolons
 
 ## Phase 2: Accounts and sharing
 
@@ -128,10 +135,6 @@
 
 ## Next (in review)
 
-- [ ] Board activity feed and audit log (🕘 Activity): who changed what and when, with old → new values for titles, dates, priority, lists and descriptions; filter by person; history kept after a card is deleted
-- [ ] Workspaces: your own folders on the home screen (📁 New workspace), with collapse, rename, reorder and "Move to workspace" on any board you can open, including shared ones
-- [ ] Board roles: viewer (read only), commenter, editor and admin, enforced on the server; existing viewers become commenters and co-owners become admins. Guest accounts (admin sets them) see only boards shared with them, can be at most editors, and can't create boards or teams
-- [ ] CSV export and import of a board's cards (⇅ CSV): Excel-friendly export; import matches lists, labels and members by name, reads common headers (Name, Status, Assignee, Deadline…), commas or semicolons
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
 - [ ] My work page across every board, saved views, bulk select and edit, swimlanes (member, label, priority, sprint, parent)
 - [ ] Sprints with carry-over, Reports view (workload, priority, throughput, cycle time, burndown)
