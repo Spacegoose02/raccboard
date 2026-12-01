@@ -136,6 +136,7 @@
 ## Next (in review)
 
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
+- [ ] Smarter automations: conditions on any rule (label, list, member, priority, due date, completion), scheduled rules (due within N days, overdue, no changes for N days, every day/week/month at an hour) with Run now, and new actions (set priority, notify members, add a comment)
 - [ ] Android push notifications for the inbox through Firebase Cloud Messaging (off until google-services.json and FCM_SERVICE_ACCOUNT are set); tap to open the card
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
 - [ ] My work page across every board, saved views, bulk select and edit, swimlanes (member, label, priority, sprint, parent)
