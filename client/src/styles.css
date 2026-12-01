@@ -1007,3 +1007,8 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .workspace-head h2 { margin: 0; }
 .workspace-toggle { text-align: left; color: inherit; text-decoration: none; }
 .tile-file { margin-top: 6px; max-width: 100%; }
+
+/* Drag and drop between swimlane cells */
+.lane-list.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.lane-list .cards { min-height: 36px; }
+.swimlanes.busy { opacity: .7; pointer-events: none; }
