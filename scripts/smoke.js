@@ -198,6 +198,16 @@ await call('DELETE', `/boards/${shared.id}`);
   check(page.items.length === 1 && page.next, 'activity feed pages');
 }
 
+// Workspaces (personal folders on the home screen)
+{
+  const ws = await call('POST', '/workspaces', { name: 'Smoke folder' });
+  await call('PUT', `/boards/${board.id}/workspace`, { workspace_id: ws.id });
+  check((await call('GET', '/boards')).find((b) => b.id === board.id).workspace_id === ws.id, 'a board can be filed in a workspace');
+  check((await call('GET', '/workspaces')).find((w) => w.id === ws.id).board_count === 1, 'workspaces count their boards');
+  await call('DELETE', `/workspaces/${ws.id}`);
+  check((await call('GET', '/boards')).find((b) => b.id === board.id).workspace_id === null, 'deleting a workspace keeps its boards');
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });
