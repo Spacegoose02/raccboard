@@ -60,6 +60,14 @@ Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}
 
 Each inbox notification is pushed with `data`: `notification_id`, `board_id`, `card_id`.
 
+## Live co-editing and board wikis
+
+Documents are `card:<card id>` (its description) and `wiki:<board id>`.
+
+- `GET /collab/:key` → `{version, text}`.
+- `POST /collab/:key {version, edit: {from, to, insert}}` (editors) replaces `text[from, to)` with `insert` in the text as of `version`. Edits based on an older version are moved past the ones that landed first. Returns `{version, edit}` as applied, or `409 {version, text}` when the version is unknown (fetch the document again and resend). Each edit is saved at once and sent to the board's live stream (`GET /boards/:id/events`) as a `collab` event `{key, version, edit, by}`.
+- `GET /boards/:id/wiki` → `{body, version, updated_at, updated_by_name}`.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

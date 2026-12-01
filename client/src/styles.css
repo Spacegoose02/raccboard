@@ -1012,3 +1012,8 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .lane-list.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .lane-list .cards { min-height: 36px; }
 .swimlanes.busy { opacity: .7; pointer-events: none; }
+
+/* Live co-editing and the board wiki */
+.live-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-wiki { padding: 8px 12px 24px; max-width: 900px; overflow-y: auto; }
+.board-wiki textarea { min-height: 360px; }

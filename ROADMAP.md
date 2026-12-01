@@ -135,6 +135,7 @@
 
 ## Next (in review)
 
+- [ ] Live co-editing: card descriptions save as you type and everyone editing sees each other's changes merged in real time ("✎ Sam is editing"); a 📖 Wiki page per board, edited the same way
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
 - [ ] Android push notifications for the inbox through Firebase Cloud Messaging (off until google-services.json and FCM_SERVICE_ACCOUNT are set); tap to open the card
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
