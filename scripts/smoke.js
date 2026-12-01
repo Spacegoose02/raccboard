@@ -158,12 +158,30 @@ const asViewer = await call('GET', `/boards/${shared.id}`, null, other);
 check(asViewer.board.my_role === 'viewer' && asViewer.cards.length === 1, 'viewer can open a shared board');
 check(await status404('POST', `/lists/${sharedList.id}/cards`, { title: 'nope' }) === 403, 'viewer cannot add cards');
 check(await status404('PATCH', `/boards/${shared.id}`, { name: 'Hijacked' }) === 403, 'viewer cannot rename the board');
-await call('POST', `/cards/${sharedCard.id}/comments`, { body: 'Viewer comment' }, other);
-check(true, 'viewer can comment');
+check(await status404('POST', `/cards/${sharedCard.id}/comments`, { body: 'Viewer comment' }) === 403, 'viewer cannot comment');
+
+await call('PUT', `/boards/${shared.id}/shares`, { user_id: extra.id, role: 'commenter' });
+await call('POST', `/cards/${sharedCard.id}/comments`, { body: 'Commenter comment' }, other);
+check(true, 'commenter can comment');
+check(await status404('PATCH', `/cards/${sharedCard.id}`, { title: 'nope' }) === 403, 'commenter cannot edit cards');
+
+await call('PUT', `/boards/${shared.id}/shares`, { user_id: extra.id, role: 'admin' });
+await call('PATCH', `/boards/${shared.id}`, { name: 'Shared board' }, other);
+check((await call('GET', `/boards/${shared.id}/webhooks`, null, other)).length === 0, 'board admin can rename and manage the board');
 
 await call('PUT', `/boards/${shared.id}/shares`, { user_id: extra.id, role: 'editor' });
 await call('POST', `/lists/${sharedList.id}/cards`, { title: 'Book hotel' }, other);
 check(await status404('DELETE', `/boards/${shared.id}`) === 403, 'editor can add cards but not delete the board');
+
+// Guests: only boards shared with them, at most editor, no new boards or teams
+await call('PATCH', `/users/${extra.id}`, { role: 'guest' });
+check(await status404('POST', '/boards', { name: 'Guest board' }) === 403, 'guests cannot create boards');
+check(await status404('POST', '/teams', { name: 'Guest team' }) === 403, 'guests cannot create teams');
+await call('PUT', `/boards/${shared.id}/shares`, { user_id: extra.id, role: 'editor' });
+check((await fetch(`${base}/boards/${shared.id}/shares`, { method: 'PUT', headers, body: JSON.stringify({ user_id: extra.id, role: 'admin' }) })).status === 400, 'guests cannot be board admins');
+check((await call('GET', `/boards/${shared.id}`, null, other)).board.my_role === 'editor', 'guest edits a board shared with them');
+check((await call('GET', '/users', null, other)).every((u) => u.id === extra.id || u.id === shared.owner_id || u.username === SMOKE_USER), 'guests only see people on their boards');
+await call('PATCH', `/users/${extra.id}`, { role: 'user' });
 
 const shareList = await call('GET', `/boards/${shared.id}/shares`);
 await call('DELETE', `/boards/${shared.id}/shares/${shareList.shares[0].id}`);

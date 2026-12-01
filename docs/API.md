@@ -16,7 +16,7 @@ A token acts as you, with your board permissions. It does not expire; revoke it 
 
 | Method & path | What it does |
 | --- | --- |
-| `GET /boards` | Boards you can see (`my_role` is viewer, editor or owner) |
+| `GET /boards` | Boards you can see (`my_role` is viewer, commenter, editor, admin or owner) |
 | `GET /boards/:id` | A board with its lists, cards, labels, people and fields |
 | `POST /boards/:id/lists` `{name}` | Add a list |
 | `POST /lists/:id/cards` `{title}` | Add a card to a list |
@@ -40,6 +40,12 @@ Workspaces are each person's own folders for boards; they don't change who can o
 
 - `GET /workspaces`, `POST /workspaces {name}`, `PATCH /workspaces/:id {name, collapsed, index}`, `DELETE /workspaces/:id` (its boards go back to unfiled).
 - `PUT /boards/:id/workspace {workspace_id | null}` files a board you can open. `GET /boards` includes your `workspace_id` for each board.
+
+## Board roles and guests
+
+Roles, lowest to highest: **viewer** (read), **commenter** (read and comment), **editor** (change lists and cards), **admin** (also share, rename, archive, delete, webhooks). The board's owner has admin rights. Share with `PUT /boards/:id/shares {user_id | team_id, role}` (`owner` is accepted as an alias for `admin`). Too-low roles get `403`; no access at all gets `404`.
+
+Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}`). Guests only see boards shared with them and the people on those boards, are capped at editor, and get `403` when creating boards, copying or importing them, or creating teams.
 
 ## Webhooks
 

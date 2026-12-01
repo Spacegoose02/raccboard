@@ -13,6 +13,7 @@ import { ChangeDetail } from './ActivityFeed.jsx';
 import { Avatar } from './Avatar.jsx';
 import { useAiEnabled } from '../ai.js';
 import EmailCard from './EmailCard.jsx';
+import { canComment, canEdit as roleCanEdit } from '../roles.js';
 
 const mdComponents = { a: (props) => <a {...props} target="_blank" rel="noreferrer noopener" /> };
 const Markdown = ({ children }) => <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>{children}</ReactMarkdown></div>;
@@ -72,7 +73,7 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
   const patchCard = (body) => run(() => api.patch(`/cards/${card.id}`, body));
   const cardLabels = labels.filter((l) => card.label_ids.includes(l.id));
   const due = dueStatus(card.due_date, card.completed);
-  const canEdit = card.my_role === 'editor' || card.my_role === 'owner';
+  const canEdit = roleCanEdit(card.my_role);
   const members = card.member_ids.map((id) => people.find((p) => p.id === id) || userById(id)).filter(Boolean);
   const isMember = card.member_ids.includes(me.id);
   const toggleMember = (id) => run(() => (card.member_ids.includes(id) ? api.del(`/cards/${card.id}/members/${id}`) : api.put(`/cards/${card.id}/members/${id}`)));
@@ -515,7 +516,8 @@ function CommentsAndActivity({ card, comments, activity, run, onDirty }) {
         <h4>💬 Comments and activity</h4>
         <button className="btn" onClick={() => setShowDetails((s) => !s)}>{showDetails ? 'Hide details' : 'Show details'}</button>
       </div>
-      <div className="comment-box">
+      {!canComment(card.my_role) && <p className="muted small">You have view-only access, so you can read comments but not add them.</p>}
+      {canComment(card.my_role) && <div className="comment-box">
         <Avatar user={me} />
         <div className="grow">
           <textarea placeholder="Write a comment…" rows={focused || text ? 3 : 1} value={text}
@@ -530,7 +532,7 @@ function CommentsAndActivity({ card, comments, activity, run, onDirty }) {
             </div>
           )}
         </div>
-      </div>
+      </div>}
       <ul className="feed">
         {feed.map((f) => {
           const who = userById(f.user_id);

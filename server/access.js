@@ -2,14 +2,23 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { db } from './db.js';
 
-// Board access. Roles, lowest to highest: viewer < editor < owner.
+// Board access. Roles, lowest to highest: viewer < commenter < editor < admin (= owner).
 //  - The board's owner_id is its owner. Boards without an owner (from before accounts, or whose
-//    owner was deleted) are owned by every admin.
-//  - board_shares grant a role to a user or to a team (all of its members).
-// Viewers can read and comment; editors change lists and cards; owners also rename, share,
-// archive, complete and delete the board.
+//    owner was deleted) are owned by every server admin.
+//  - board_shares grant viewer, commenter, editor or admin to a user or to a team (all of its members).
+// Viewers only read; commenters also comment; editors change lists and cards; board admins (and the
+// owner) also rename, share, archive, complete and delete the board.
+// Guest accounts (users.role = 'guest') only see boards shared with them and can be at most editors.
 
-export const RANK = { viewer: 1, editor: 2, owner: 3 };
+export const RANK = { viewer: 1, commenter: 2, editor: 3, admin: 4, owner: 4 };
+export const SHARE_ROLES = ['viewer', 'commenter', 'editor', 'admin'];
+export const isGuest = (user) => user?.role === 'guest';
+// What a share actually grants: older 'owner' shares are board admins; guests stop at editor.
+export function effectiveRole(role, user) {
+  const r = role === 'owner' ? 'admin' : role;
+  if (!RANK[r]) return null;
+  return isGuest(user) && RANK[r] > RANK.editor ? 'editor' : r;
+}
 
 const requestContext = new AsyncLocalStorage();
 export const withRequest = (req, _res, next) => requestContext.run(req, next);
@@ -23,10 +32,15 @@ export function boardRole(boardId, user) {
   if (b.owner_id === user.id || (!b.owner_id && user.role === 'admin')) return 'owner';
   const roles = db.prepare(`SELECT role FROM board_shares WHERE board_id = ?
       AND (user_id = ? OR team_id IN (SELECT team_id FROM team_members WHERE user_id = ?))`).pluck().all(boardId, user.id, user.id);
-  return roles.reduce((best, r) => (RANK[r] > (RANK[best] || 0) ? r : best), null);
+  return roles.map((r) => effectiveRole(r, user)).reduce((best, r) => (r && RANK[r] > (RANK[best] || 0) ? r : best), null);
 }
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+// Guests work only inside boards shared with them.
+export function assertNotGuest(user, what = 'create boards') {
+  if (isGuest(user)) throw httpError(403, `Guests cannot ${what}`);
+}
 
 // Throws unless the current user has at least `level` on the board. Without a level, reads need
 // viewer and writes need editor. No access at all looks like "not found" so boards don't leak.
@@ -37,7 +51,8 @@ export function assertBoard(boardId, level) {
   req?.touchedBoards?.add(String(boardId));
   if (!role) throw httpError(404, 'Board not found');
   if (RANK[role] < RANK[need]) {
-    throw httpError(403, need === 'owner' ? 'Only the board owner can do that' : 'You have view-only access to this board');
+    throw httpError(403, RANK[need] >= RANK.admin ? 'Only board admins can do that'
+      : role === 'commenter' ? 'You can only comment on this board' : 'You have view-only access to this board');
   }
   return role;
 }

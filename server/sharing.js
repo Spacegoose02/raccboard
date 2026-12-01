@@ -1,6 +1,6 @@
 import express from 'express';
 import { db, uuid, now, logActivity } from './db.js';
-import { assertBoard, RANK } from './access.js';
+import { assertBoard, isGuest, SHARE_ROLES } from './access.js';
 import { publicUser } from './auth.js';
 
 // Teams (families, households, groups) and board sharing.
@@ -38,6 +38,7 @@ sharingRouter.get('/teams', (req, res) => {
 });
 
 sharingRouter.post('/teams', (req, res) => {
+  if (isGuest(req.user)) fail(403, 'Guests cannot create teams');
   const name = cleanName(req.body.name) || fail(400, 'Give the team a name');
   const id = uuid();
   db.transaction(() => {
@@ -97,15 +98,17 @@ sharingRouter.get('/boards/:id/shares', (req, res) => {
   res.json({ owner, shares: shares(req.params.id), my_role: role });
 });
 
-// Body: { user_id | team_id, role: viewer | editor | owner }. Re-sharing updates the role.
+// Body: { user_id | team_id, role: viewer | commenter | editor | admin }. Re-sharing updates the role.
 sharingRouter.put('/boards/:id/shares', (req, res) => {
-  assertBoard(req.params.id, 'owner');
-  const role = RANK[req.body.role] ? req.body.role : fail(400, 'Role must be viewer, editor or owner');
+  assertBoard(req.params.id, 'admin');
+  const asked = req.body.role === 'owner' ? 'admin' : req.body.role;
+  const role = SHARE_ROLES.includes(asked) ? asked : fail(400, 'Role must be viewer, commenter, editor or admin');
   const board = db.prepare('SELECT * FROM boards WHERE id = ?').get(req.params.id);
   let label;
   if (req.body.user_id) {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.body.user_id) || fail(404, 'User not found');
     if (user.id === board.owner_id) fail(400, 'That person already owns this board');
+    if (isGuest(user) && role === 'admin') fail(400, 'Guests can be at most editors');
     db.prepare(`INSERT INTO board_shares (id, board_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (board_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET role = excluded.role`)
       .run(uuid(), board.id, user.id, role, now());
@@ -124,22 +127,23 @@ sharingRouter.put('/boards/:id/shares', (req, res) => {
 sharingRouter.delete('/boards/:id/shares/:shareId', (req, res) => {
   const share = db.prepare('SELECT * FROM board_shares WHERE id = ? AND board_id = ?').get(req.params.shareId, req.params.id) || fail(404, 'Share not found');
   // Owners remove anyone; people can remove their own access.
-  if (share.user_id !== req.user.id) assertBoard(req.params.id, 'owner');
+  if (share.user_id !== req.user.id) assertBoard(req.params.id, 'admin');
   db.prepare('DELETE FROM board_shares WHERE id = ?').run(share.id);
   res.json({ shares: shares(req.params.id) });
 });
 
 // Hand the board to someone else; the previous owner keeps owner access through a share.
 sharingRouter.post('/boards/:id/transfer', (req, res) => {
-  assertBoard(req.params.id, 'owner');
+  assertBoard(req.params.id, 'admin');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.body.user_id) || fail(404, 'User not found');
+  if (isGuest(user)) fail(400, 'A guest cannot own a board');
   const board = db.prepare('SELECT * FROM boards WHERE id = ?').get(req.params.id);
   db.transaction(() => {
     db.prepare('UPDATE boards SET owner_id = ? WHERE id = ?').run(user.id, board.id);
     db.prepare('DELETE FROM board_shares WHERE board_id = ? AND user_id = ?').run(board.id, user.id);
     if (board.owner_id && board.owner_id !== user.id) {
-      db.prepare(`INSERT INTO board_shares (id, board_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)
-                  ON CONFLICT (board_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET role = 'owner'`).run(uuid(), board.id, board.owner_id, now());
+      db.prepare(`INSERT INTO board_shares (id, board_id, user_id, role, created_at) VALUES (?, ?, ?, 'admin', ?)
+                  ON CONFLICT (board_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET role = 'admin'`).run(uuid(), board.id, board.owner_id, now());
     }
     logActivity(board.id, null, req.who, `made ${user.display_name} the board owner`);
   })();

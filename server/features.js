@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, uuid, now, logActivity, DEFAULT_LABELS, UPLOAD_DIR } from './db.js';
-import { assertBoard } from './access.js';
+import { assertBoard, assertNotGuest } from './access.js';
 import { BOARD_TEMPLATES } from './templates.js';
 
 // Trello-style extras: copy card, card and board templates, automation rules, Trello import.
@@ -88,6 +88,7 @@ featuresRouter.get('/board-templates', (_req, res) => {
 
 // Creates a board owned by `user` from a built-in template or an existing board.
 export function createBoardFrom({ user, who, name, color, templateId, fromBoardId, includeCards = true }) {
+  assertNotGuest(user);
   const boardId = uuid();
   const position = (db.prepare('SELECT MAX(position) AS m FROM boards').get().m ?? -1) + 1;
   db.transaction(() => {
@@ -315,6 +316,7 @@ function trelloDate(v, dateOnly = false) {
 }
 
 export function importTrello(json, user, who) {
+  assertNotGuest(user);
   if (!json || typeof json !== 'object' || !Array.isArray(json.lists) || !Array.isArray(json.cards)) fail(400, "That doesn't look like a Trello board export (Menu → Print, export and share → Export as JSON)");
   const boardId = uuid();
   const t = now();

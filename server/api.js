@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db, uuid, now, logActivity, boardActivity, DEFAULT_LABELS, UPLOAD_DIR, BACKGROUND_DIR } from './db.js';
 import { authRouter, publicUser, requireUser } from './auth.js';
-import { assertBoard, boardRole, boardUsers, VISIBLE_BOARDS_SQL, visibleParams, withRequest } from './access.js';
+import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARDS_SQL, visibleParams, withRequest } from './access.js';
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
@@ -130,7 +130,7 @@ api.get('/boards', (req, res) => {
       (SELECT COUNT(*) FROM cards c JOIN lists l ON l.id = c.list_id
         WHERE l.board_id = b.id AND c.archived = 0 AND l.archived = 0 AND c.completed = 1) AS done_count
     FROM boards b WHERE ${VISIBLE_BOARDS_SQL} ORDER BY b.position, b.created_at`).all(req.user.id, ...visibleParams(req.user))
-    .map((b) => { const my_role = boardRole(b.id, req.user); return { ...b, my_role, ...(my_role === 'owner' ? {} : { public_token: null, inbound_token: null }) }; });
+    .map((b) => { const my_role = boardRole(b.id, req.user); return { ...b, my_role, ...(RANK[my_role] >= RANK.admin ? {} : { public_token: null, inbound_token: null }) }; });
   res.json(boards);
 });
 
@@ -152,6 +152,7 @@ api.get('/search', (req, res) => {
 });
 
 api.post('/boards', (req, res) => {
+  assertNotGuest(req.user);
   // From a built-in template, or a copy of a board you can open.
   if (req.body.template || req.body.from_board) {
     if (req.body.from_board) assertBoard(String(req.body.from_board), 'viewer');
@@ -215,7 +216,7 @@ api.get('/boards/:id', (req, res) => {
   for (const c of cards) c.field_values = values[c.id] || {};
   const sprints = db.prepare('SELECT * FROM sprints WHERE board_id = ? ORDER BY COALESCE(start_date, created_at)').all(board.id);
   const my_role = boardRole(board.id, req.user);
-  const safeBoard = my_role === 'owner' ? board : { ...board, public_token: null, inbound_token: null };
+  const safeBoard = RANK[my_role] >= RANK.admin ? board : { ...board, public_token: null, inbound_token: null };
   res.json({ board: { ...safeBoard, my_role }, lists, cards, labels, people, fields, sprints });
 });
 
@@ -857,7 +858,7 @@ api.delete('/cards/:id/blockers/:blockerId', (req, res) => {
 /* ---------- Comments ---------- */
 
 api.post('/cards/:id/comments', (req, res) => {
-  const card = getCard(req.params.id, 'viewer');
+  const card = getCard(req.params.id, 'commenter');
   const body = typeof req.body.body === 'string' ? req.body.body.trim().slice(0, 20000) : '';
   if (!body) throw new HttpError(400, 'Comment is empty');
   const id = uuid();
@@ -870,7 +871,7 @@ api.post('/cards/:id/comments', (req, res) => {
 api.delete('/comments/:id', (req, res) => {
   const c = guard(db.prepare(`SELECT cm.*, l.board_id FROM comments cm JOIN cards c ON c.id = cm.card_id
     JOIN lists l ON l.id = c.list_id WHERE cm.id = ?`).get(req.params.id), 'Comment', 'viewer');
-  if (c.user_id !== req.user.id && boardRole(c.board_id, req.user) !== 'owner') throw new HttpError(403, 'You can only delete your own comments');
+  if (c.user_id !== req.user.id && RANK[boardRole(c.board_id, req.user)] < RANK.admin) throw new HttpError(403, 'You can only delete your own comments');
   db.prepare('DELETE FROM comments WHERE id = ?').run(c.id);
   res.status(204).end();
 });

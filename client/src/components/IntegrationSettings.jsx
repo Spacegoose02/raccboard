@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { canManage } from '../roles.js';
 
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 
@@ -64,7 +65,7 @@ function Webhooks() {
 
   useEffect(() => {
     api.get('/boards').then((all) => {
-      const owned = all.filter((b) => b.my_role === 'owner');
+      const owned = all.filter((b) => canManage(b.my_role));
       setBoards(owned);
       setBoard(owned[0]?.id || '');
     }).catch((e) => setMsg(e.message));
