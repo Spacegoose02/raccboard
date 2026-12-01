@@ -52,6 +52,13 @@ Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}
 - `GET /boards/:id/export.csv` (viewers and up): one row per open card with List, Title, Description, Labels, Members, Start date, Due date, Completed, Priority, Estimate, Created, Card ID. UTF-8 with a BOM; cells starting with = + - @ get a leading apostrophe so spreadsheets don't run them.
 - `POST /boards/:id/import/csv {csv}` (editors and up): adds each row as a new card and returns `{cards, lists, labels, skipped}`. A Title (or Name) column is required; the others are optional and also accept common names (Status, Assignee, Deadline, Tags…). Lists and labels are matched by name or created; members are matched by username or display name among people on the board. Up to 5000 rows. Calendar feeds (iCal) are under Settings → Calendar.
 
+## Mirrored cards and roadmap
+
+- `POST /cards/:id/mirrors {list_id}`: show the card on another board too (editor on both boards). Returns the card's mirrors. `GET /cards/:id` includes `mirrors`.
+- `POST /mirrors/:id/move {list_id, index}` moves a mirror on its board; `DELETE /mirrors/:id` removes it (editors of either board).
+- In `GET /boards/:id`, mirrored cards carry `mirror_id`, `origin_board_id` and `origin_board_name`. They only appear for people who can open the card's home board.
+- `GET /roadmap` (`?epics=1` for epics only): per visible board, dated cards and epics with `start`, `end`, `epic`, `progress`, `parent_id`.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

@@ -1007,3 +1007,18 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .workspace-head h2 { margin: 0; }
 .workspace-toggle { text-align: left; color: inherit; text-decoration: none; }
 .tile-file { margin-top: 6px; max-width: 100%; }
+
+/* Mirrored cards and the cross-board roadmap */
+.mirror-badge { display: inline-block; margin-bottom: 4px; font-size: 11px; }
+.mirror-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mirror-list li { display: flex; align-items: center; gap: 6px; }
+.mirror-add { flex-wrap: wrap; gap: 6px; }
+.roadmap-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.roadmap-bar h2 { margin: 0; }
+.roadmap { max-height: calc(100vh - 170px); }
+.roadmap .timeline-months span.minor { font-weight: 400; opacity: .6; }
+.roadmap-board { font-weight: 700; color: var(--text-strong); border-left: 4px solid var(--tile); }
+.roadmap-child { padding-left: 22px; }
+.rm-board-row { fill: var(--btn-hover); opacity: .5; }
+.rm-grid { stroke: var(--border); }
+.roadmap-bar select { width: auto; }

@@ -426,6 +426,21 @@ const migrations = [
   );
   CREATE INDEX idx_workspace_boards_ws ON workspace_boards(workspace_id);
   `,
+  // v22: mirrored cards (one card shown on other boards too)
+  `
+  CREATE TABLE card_mirrors (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    position REAL NOT NULL DEFAULT 0,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (card_id, board_id)
+  );
+  CREATE INDEX idx_card_mirrors_list ON card_mirrors(list_id, position);
+  CREATE INDEX idx_card_mirrors_board ON card_mirrors(board_id);
+  `,
 ];
 
 function migrate() {
