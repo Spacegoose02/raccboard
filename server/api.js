@@ -9,6 +9,8 @@ import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARD
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { csvRouter } from './csv.js';
+import { cardMirrors, mirroredCards, mirrorsRouter } from './mirrors.js';
+import { formsRouter, publicFormsRouter } from './forms.js';
 import { automationsRouter } from './automations.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
@@ -47,6 +49,7 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use(feedRouter);
 // Public read-only board links and email-to-board are authenticated by their secret tokens.
 api.use(publicRouter);
+api.use(publicFormsRouter);
 api.use(authRouter);
 api.use(requireUser);
 api.use(withRequest);
@@ -65,6 +68,8 @@ api.use((req, res, next) => {
 api.use(sharingRouter);
 api.use(workspacesRouter);
 api.use(csvRouter);
+api.use(mirrorsRouter);
+api.use(formsRouter);
 api.use(automationsRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
@@ -220,6 +225,8 @@ api.get('/boards/:id', (req, res) => {
     (values[v.card_id] ||= {})[v.field_id] = v.value;
   }
   for (const c of cards) c.field_values = values[c.id] || {};
+  cards.push(...mirroredCards(board.id, req.user));
+  cards.sort((a, b) => a.position - b.position);
   const sprints = db.prepare('SELECT * FROM sprints WHERE board_id = ? ORDER BY COALESCE(start_date, created_at)').all(board.id);
   const my_role = boardRole(board.id, req.user);
   const safeBoard = RANK[my_role] >= RANK.admin ? board : { ...board, public_token: null, inbound_token: null };
@@ -454,7 +461,7 @@ api.get('/cards/:id', (req, res) => {
     WHERE c.parent_id = ? AND c.archived = 0 ORDER BY c.created_at`).all(card.id);
   const time_entries = db.prepare(`SELECT t.*, u.display_name AS user_name FROM time_entries t LEFT JOIN users u ON u.id = t.user_id
     WHERE t.card_id = ? ORDER BY t.started_at DESC LIMIT 100`).all(card.id);
-  res.json({ card: { ...card, list_name: list.name, label_ids, member_ids, field_values, blocked_by, blocking, parent, children, my_role: boardRole(card.board_id, req.user) }, checklists, attachments, comments, activity, time_entries, fields: boardFields(card.board_id) });
+  res.json({ card: { ...card, list_name: list.name, label_ids, member_ids, field_values, blocked_by, blocking, parent, children, my_role: boardRole(card.board_id, req.user) }, checklists, attachments, comments, activity, time_entries, fields: boardFields(card.board_id), mirrors: cardMirrors(card.id, req.user) });
 });
 
 api.patch('/cards/:id', (req, res) => {

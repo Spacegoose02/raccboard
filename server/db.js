@@ -437,7 +437,42 @@ const migrations = [
   );
   CREATE INDEX idx_push_devices_user ON push_devices(user_id);
   `,
-  // v23: automation conditions and scheduled triggers (due soon, overdue, inactive, on a calendar)
+  // v23: mirrored cards (one card shown on other boards too)
+  `
+  CREATE TABLE card_mirrors (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    position REAL NOT NULL DEFAULT 0,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (card_id, board_id)
+  );
+  CREATE INDEX idx_card_mirrors_list ON card_mirrors(list_id, position);
+  CREATE INDEX idx_card_mirrors_board ON card_mirrors(board_id);
+  `,
+  // v24: public intake forms that create cards
+  `
+  CREATE TABLE forms (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    intro TEXT NOT NULL DEFAULT '',
+    thanks TEXT NOT NULL DEFAULT '',
+    list_id TEXT REFERENCES lists(id) ON DELETE SET NULL,
+    label_ids TEXT NOT NULL DEFAULT '[]',
+    fields TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    submit_count INTEGER NOT NULL DEFAULT 0,
+    last_submit_at TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_forms_board ON forms(board_id);
+  `,
+  // v25: automation conditions and scheduled triggers (due soon, overdue, inactive, on a calendar)
   `
   ALTER TABLE automations ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE automations ADD COLUMN trigger_value TEXT;
