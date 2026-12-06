@@ -275,6 +275,13 @@ export default function Board({ boardId, cardId }) {
     }
     const index = c[list].indexOf(drag.id);
     if (list === drag.fromList && index === drag.fromIndex) return;
+    const mirrorId = cardsById[drag.id]?.mirror_id;
+    if (mirrorId) {
+      // A mirrored card only moves on this board; its home board keeps its own place.
+      try { await api.post(`/mirrors/${mirrorId}/move`, { list_id: list, index }); } catch (e) { alert(`Could not move card: ${e.message}`); }
+      load();
+      return;
+    }
     try {
       await api.post(`/cards/${drag.id}/move`, { list_id: list, index });
       setData((d) => ({ ...d, cards: d.cards.map((x) => (x.id === drag.id ? { ...x, list_id: list } : x)) }));
@@ -811,6 +818,7 @@ function CardFace({ card, ctx, overlay }) {
       {ctx.selecting && !overlay && <span className={`select-box ${picked ? 'on' : ''}`} aria-hidden>{picked ? '✓' : ''}</span>}
       <CardCover cover={card.cover} />
       {card.is_template ? <span className="badge template-badge">▣ Template</span> : null}
+      {card.mirror_id && <span className="badge plain mirror-badge" title={`Mirrored from ${card.origin_board_name}: it's the same card on both boards`}>🔗 {card.origin_board_name}</span>}
       {labels.length > 0 && (
         <div className="card-labels">
           {labels.map((l) => <span key={l.id} className="label-chip" style={{ background: l.color }}>{l.name}</span>)}
