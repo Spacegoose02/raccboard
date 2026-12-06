@@ -60,6 +60,29 @@ Server admins can make an account a **guest** (`PATCH /users/:id {role: "guest"}
 
 Each inbox notification is pushed with `data`: `notification_id`, `board_id`, `card_id`.
 
+## Mirrored cards and roadmap
+
+- `POST /cards/:id/mirrors {list_id}`: show the card on another board too (editor on both boards). Returns the card's mirrors. `GET /cards/:id` includes `mirrors`.
+- `POST /mirrors/:id/move {list_id, index}` moves a mirror on its board; `DELETE /mirrors/:id` removes it (editors of either board).
+- In `GET /boards/:id`, mirrored cards carry `mirror_id`, `origin_board_id` and `origin_board_name`. They only appear for people who can open the card's home board.
+- `GET /roadmap` (`?epics=1` for epics only): per visible board, dated cards and epics with `start`, `end`, `epic`, `progress`, `parent_id`.
+
+## Intake forms
+
+Board admins manage forms: `GET|POST /boards/:id/forms`, `PATCH /forms/:id` (`{title, intro, thanks, list_id, label_ids, fields, enabled, rotate}`), `DELETE /forms/:id`. `fields` is a list of `{label, type, required, options?, maps_to?}` where type is text, textarea, email, number, date, select or checkbox, and `maps_to` is `title` or `due_date`.
+
+Public, no sign-in: `GET /forms/:token` returns the questions; `POST /forms/:token {answers: {key: value}}` creates a card. Limited to `FORM_HOURLY_LIMIT` (default 30) responses per hour per IP and per form.
+
+## Automation rules
+
+`GET|POST /boards/:id/automations`, `PATCH /automations/:id {enabled}`, `DELETE /automations/:id`, `POST /automations/:id/run` (scheduled rules only; returns `{changed}`).
+
+A rule is `{trigger, trigger_list_id?, trigger_value?, conditions?, action, action_value?}`:
+
+- Triggers on changes: `card_added`, `card_moved`, `card_completed`, `checklist_completed`. Scheduled (checked about every 5 minutes): `due_soon` (trigger_value = days), `overdue`, `inactive` (days without changes), and `schedule` (trigger_value = `{every: day|week|month, day, hour}`, server time). due_soon, overdue and inactive act once per card for each due date or quiet spell.
+- `conditions` (all must match, up to 10): `has_label`, `lacks_label`, `in_list`, `not_in_list`, `has_member` (with a `value`), `priority_at_least` (0–4), `unassigned`, `has_due`, `no_due`, `overdue`, `completed`, `not_completed`.
+- Actions: `complete`, `uncomplete`, `archive`, `move_to_list`, `add_label`, `remove_label`, `join_actor` (change triggers only), `set_due_days`, `remove_due`, `set_priority`, `notify_members` (optional message), `add_comment`.
+
 ## Live co-editing and board wikis
 
 Documents are `card:<card id>` (its description) and `wiki:<board id>`.

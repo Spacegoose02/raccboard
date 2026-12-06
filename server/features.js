@@ -4,6 +4,10 @@ import path from 'node:path';
 import { db, uuid, now, logActivity, DEFAULT_LABELS, UPLOAD_DIR } from './db.js';
 import { assertBoard, assertNotGuest } from './access.js';
 import { BOARD_TEMPLATES } from './templates.js';
+import { runAutomations } from './automations.js';
+
+// The automation engine lives in automations.js; re-exported here for older imports.
+export { runAutomations };
 
 // Trello-style extras: copy card, card and board templates, automation rules, Trello import.
 export const featuresRouter = express.Router();
@@ -135,9 +139,12 @@ export function createBoardFrom({ user, who, name, color, templateId, fromBoardI
       }
       for (const r of db.prepare('SELECT * FROM automations WHERE board_id = ?').all(src.id)) {
         const mapRef = (v) => (r.action === 'move_to_list' ? listMap.get(v) : labelMap.get(v)) || v;
-        db.prepare(`INSERT INTO automations (id, board_id, trigger, trigger_list_id, action, action_value, enabled, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(uuid(), boardId, r.trigger, r.trigger_list_id ? listMap.get(r.trigger_list_id) || null : null, r.action, r.action_value && mapRef(r.action_value), r.enabled, now());
+        // Conditions point at lists and labels too; map them to the copies.
+        const conditions = JSON.stringify(JSON.parse(r.conditions || '[]').map((c) => (c.value ? { ...c, value: listMap.get(c.value) || labelMap.get(c.value) || c.value } : c)));
+        db.prepare(`INSERT INTO automations (id, board_id, trigger, trigger_list_id, trigger_value, conditions, action, action_value, enabled, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(uuid(), boardId, r.trigger, r.trigger_list_id ? listMap.get(r.trigger_list_id) || null : null, r.trigger_value, conditions,
+            r.action, r.action_value && mapRef(r.action_value), r.enabled, now());
       }
       logActivity(boardId, null, who, `created this board as a copy of "${src.name}"`);
       return;
@@ -187,112 +194,6 @@ featuresRouter.post('/boards/:id/copy', (req, res) => {
     includeCards: req.body.include_cards !== false,
   });
   res.status(201).json({ ...db.prepare('SELECT * FROM boards WHERE id = ?').get(id), my_role: 'owner' });
-});
-
-/* ---------- Automation rules (Butler-style) ---------- */
-
-// trigger: card_added | card_moved | card_completed | checklist_completed (list-scoped ones may name a list)
-// action: complete | uncomplete | archive | move_to_list | add_label | remove_label | join_actor | set_due_days | remove_due
-export const TRIGGERS = ['card_added', 'card_moved', 'card_completed', 'checklist_completed'];
-export const ACTIONS = ['complete', 'uncomplete', 'archive', 'move_to_list', 'add_label', 'remove_label', 'join_actor', 'set_due_days', 'remove_due'];
-
-let running = false;
-// Runs the board's enabled rules for an event. Changes made by rules don't trigger more rules, so they can't loop.
-export function runAutomations(trigger, { cardId, listId, who }) {
-  if (running) return;
-  const card = cardRow(cardId);
-  if (!card) return;
-  const rules = db.prepare(`SELECT * FROM automations WHERE board_id = ? AND trigger = ? AND enabled = 1
-    AND (trigger_list_id IS NULL OR trigger_list_id = ?) ORDER BY created_at`).all(card.board_id, trigger, listId || card.list_id);
-  if (!rules.length) return;
-  running = true;
-  try {
-    for (const r of rules) {
-      const c = cardRow(cardId);
-      if (!c) break;
-      const log = (text) => logActivity(c.board_id, c.id, { name: 'Automation', id: null }, text);
-      const touch = () => db.prepare('UPDATE cards SET updated_at = ? WHERE id = ?').run(now(), c.id);
-      switch (r.action) {
-        case 'complete': if (!c.completed) { db.prepare('UPDATE cards SET completed = 1, completed_at = ? WHERE id = ?').run(now(), c.id); touch(); log('marked this card complete'); } break;
-        case 'uncomplete': if (c.completed) { db.prepare('UPDATE cards SET completed = 0 WHERE id = ?').run(c.id); touch(); log('marked this card incomplete'); } break;
-        case 'archive': if (!c.archived) { db.prepare('UPDATE cards SET archived = 1 WHERE id = ?').run(c.id); touch(); log('archived this card'); } break;
-        case 'remove_due': if (c.due_date) { db.prepare('UPDATE cards SET due_date = NULL WHERE id = ?').run(c.id); touch(); log('removed the due date'); } break;
-        case 'set_due_days': {
-          const d = new Date();
-          d.setDate(d.getDate() + (Number(r.action_value) || 0));
-          const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-          db.prepare('UPDATE cards SET due_date = ? WHERE id = ?').run(due, c.id); touch(); log(`set the due date to ${due}`);
-          break;
-        }
-        case 'add_label': {
-          const l = db.prepare('SELECT * FROM labels WHERE id = ? AND board_id = ?').get(r.action_value, c.board_id);
-          if (l && db.prepare('INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)').run(c.id, l.id).changes) log(`added label "${l.name || l.color}"`);
-          break;
-        }
-        case 'remove_label': {
-          const l = db.prepare('SELECT * FROM labels WHERE id = ? AND board_id = ?').get(r.action_value, c.board_id);
-          if (l && db.prepare('DELETE FROM card_labels WHERE card_id = ? AND label_id = ?').run(c.id, l.id).changes) log(`removed label "${l.name || l.color}"`);
-          break;
-        }
-        case 'join_actor':
-          if (who?.id && db.prepare('INSERT OR IGNORE INTO card_members (card_id, user_id) VALUES (?, ?)').run(c.id, who.id).changes) log(`added ${who.name} to this card`);
-          break;
-        case 'move_to_list': {
-          const to = db.prepare('SELECT * FROM lists WHERE id = ? AND board_id = ?').get(r.action_value, c.board_id);
-          if (to && to.id !== c.list_id) {
-            const from = listRow(c.list_id);
-            db.prepare('UPDATE cards SET list_id = ?, position = ? WHERE id = ?').run(to.id, nextPos('cards', 'list_id', to.id), c.id);
-            touch();
-            log(`moved this card from ${from.name} to ${to.name}`);
-          }
-          break;
-        }
-        default: break;
-      }
-    }
-  } finally {
-    running = false;
-  }
-}
-
-function cleanRule(boardId, b) {
-  const trigger = TRIGGERS.includes(b.trigger) ? b.trigger : fail(400, 'Unknown trigger');
-  const action = ACTIONS.includes(b.action) ? b.action : fail(400, 'Unknown action');
-  const listId = b.trigger_list_id ? String(b.trigger_list_id) : null;
-  if (listId && !db.prepare('SELECT 1 FROM lists WHERE id = ? AND board_id = ?').get(listId, boardId)) fail(400, 'That list is not on this board');
-  let value = b.action_value == null ? null : String(b.action_value).slice(0, 64);
-  if (action === 'move_to_list' && !db.prepare('SELECT 1 FROM lists WHERE id = ? AND board_id = ?').get(value, boardId)) fail(400, 'Choose a list to move to');
-  if (['add_label', 'remove_label'].includes(action) && !db.prepare('SELECT 1 FROM labels WHERE id = ? AND board_id = ?').get(value, boardId)) fail(400, 'Choose a label');
-  if (action === 'set_due_days') value = String(Math.max(0, Math.min(365, Math.round(Number(value) || 0))));
-  return { trigger, listId, action, value };
-}
-
-featuresRouter.get('/boards/:id/automations', (req, res) => {
-  assertBoard(req.params.id, 'viewer');
-  res.json(db.prepare('SELECT * FROM automations WHERE board_id = ? ORDER BY created_at').all(req.params.id));
-});
-
-featuresRouter.post('/boards/:id/automations', (req, res) => {
-  assertBoard(req.params.id, 'editor');
-  const r = cleanRule(req.params.id, req.body);
-  const id = uuid();
-  db.prepare(`INSERT INTO automations (id, board_id, trigger, trigger_list_id, action, action_value, enabled, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, 1, ?)`).run(id, req.params.id, r.trigger, r.listId, r.action, r.value, now());
-  res.status(201).json(db.prepare('SELECT * FROM automations WHERE id = ?').get(id));
-});
-
-featuresRouter.patch('/automations/:id', (req, res) => {
-  const rule = db.prepare('SELECT * FROM automations WHERE id = ?').get(req.params.id) || fail(404, 'Rule not found');
-  assertBoard(rule.board_id, 'editor');
-  if ('enabled' in req.body) db.prepare('UPDATE automations SET enabled = ? WHERE id = ?').run(req.body.enabled ? 1 : 0, rule.id);
-  res.json(db.prepare('SELECT * FROM automations WHERE id = ?').get(rule.id));
-});
-
-featuresRouter.delete('/automations/:id', (req, res) => {
-  const rule = db.prepare('SELECT * FROM automations WHERE id = ?').get(req.params.id) || fail(404, 'Rule not found');
-  assertBoard(rule.board_id, 'editor');
-  db.prepare('DELETE FROM automations WHERE id = ?').run(rule.id);
-  res.status(204).end();
 });
 
 /* ---------- Import from Trello (board JSON export) ---------- */

@@ -279,6 +279,13 @@ export default function Board({ boardId, cardId }) {
     }
     const index = c[list].indexOf(drag.id);
     if (list === drag.fromList && index === drag.fromIndex) return;
+    const mirrorId = cardsById[drag.id]?.mirror_id;
+    if (mirrorId) {
+      // A mirrored card only moves on this board; its home board keeps its own place.
+      try { await api.post(`/mirrors/${mirrorId}/move`, { list_id: list, index }); } catch (e) { alert(`Could not move card: ${e.message}`); }
+      load();
+      return;
+    }
     try {
       await api.post(`/cards/${drag.id}/move`, { list_id: list, index });
       setData((d) => ({ ...d, cards: d.cards.map((x) => (x.id === drag.id ? { ...x, list_id: list } : x)) }));
@@ -406,7 +413,7 @@ export default function Board({ boardId, cardId }) {
         {isOwner && <a className="btn subtle wide-only" href={`#/settings/board/${boardId}`}>⚙ Board settings</a>}
         {canEdit && <button className="btn subtle wide-only" onClick={() => setShowRules(true)} title="Automation rules">⚡ Automation</button>}
         <button className="btn subtle wide-only" onClick={() => setShowSprints(true)} title="Sprints">🏃 Sprints</button>
-        {isOwner && <button className="btn subtle wide-only" onClick={() => setShowExtras(true)} title="Public link, email to board and card aging">🔗 Link &amp; email</button>}
+        {isOwner && <button className="btn subtle wide-only" onClick={() => setShowExtras(true)} title="Public link, forms, email to board and card aging">🔗 Link, forms &amp; email</button>}
         {canEdit && <button className="btn subtle wide-only" onClick={() => setShowArchived(true)}>🗃 Archived items</button>}
         <Menu className="wide-only" label="⇅ CSV" items={csvItems} />
         {isOwner && <button className="btn subtle wide-only" onClick={toggleLayout} title="Switch how cards look on this board">{board.layout === 'simple' ? '▤ Card view' : '☐ Box view'}</button>}
@@ -418,7 +425,7 @@ export default function Board({ boardId, cardId }) {
             { label: '⚡ Automation', onClick: () => setShowRules(true) },
             { label: '🏃 Sprints', onClick: () => setShowSprints(true) },
             { label: '🕘 Activity', onClick: () => setShowActivity(true) },
-            isOwner && { label: '🔗 Link & email', onClick: () => setShowExtras(true) },
+            isOwner && { label: '🔗 Link, forms & email', onClick: () => setShowExtras(true) },
             { label: selecting ? '☑ Stop selecting' : '☑ Select cards', onClick: () => { setSelecting(!selecting); setSelected([]); } },
             { label: '🗃 Archived items', onClick: () => setShowArchived(true) },
             ...csvItems,
@@ -526,7 +533,7 @@ export default function Board({ boardId, cardId }) {
           onDone={(archived) => { if (archived) setSelected([]); load(); }} />
       )}
       {showSprints && <SprintsDrawer boardId={boardId} sprints={data.sprints || []} cards={data.cards} canEdit={canEdit} onClose={() => setShowSprints(false)} onChanged={load} />}
-      {showExtras && <BoardExtrasDrawer board={board} lists={data.lists} onClose={() => setShowExtras(false)} onChanged={load} />}
+      {showExtras && <BoardExtrasDrawer board={board} lists={data.lists} labels={data.labels} onClose={() => setShowExtras(false)} onChanged={load} />}
       {view === 'board' && !lanes && listOrder.length > 1 && (
         <nav className="list-pager" aria-label="Jump to list">
           {listOrder.map((id, i) => listsById[id] && (
@@ -557,7 +564,7 @@ export default function Board({ boardId, cardId }) {
         <div className="drawer-backdrop" onClick={() => { setShowRules(false); load(); }}>
           <aside className="drawer wide-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head"><h3>⚡ Automation</h3><button className="icon-btn" onClick={() => { setShowRules(false); load(); }}>✕</button></div>
-            <Suspense fallback={<p className="muted">Loading…</p>}><Automations boardId={boardId} lists={data.lists} labels={data.labels} canEdit={canEdit} /></Suspense>
+            <Suspense fallback={<p className="muted">Loading…</p>}><Automations boardId={boardId} lists={data.lists} labels={data.labels} people={data.people} canEdit={canEdit} /></Suspense>
           </aside>
         </div>
       )}
@@ -816,6 +823,7 @@ function CardFace({ card, ctx, overlay }) {
       {ctx.selecting && !overlay && <span className={`select-box ${picked ? 'on' : ''}`} aria-hidden>{picked ? '✓' : ''}</span>}
       <CardCover cover={card.cover} />
       {card.is_template ? <span className="badge template-badge">▣ Template</span> : null}
+      {card.mirror_id && <span className="badge plain mirror-badge" title={`Mirrored from ${card.origin_board_name}: it's the same card on both boards`}>🔗 {card.origin_board_name}</span>}
       {labels.length > 0 && (
         <div className="card-labels">
           {labels.map((l) => <span key={l.id} className="label-chip" style={{ background: l.color }}>{l.name}</span>)}

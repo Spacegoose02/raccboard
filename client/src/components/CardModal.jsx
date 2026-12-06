@@ -11,6 +11,7 @@ import { ChangeDetail } from './ActivityFeed.jsx';
 import { Avatar } from './Avatar.jsx';
 import { useAiEnabled } from '../ai.js';
 import EmailCard from './EmailCard.jsx';
+import { CardMirrors } from './Mirrors.jsx';
 import { canComment, canEdit as roleCanEdit } from '../roles.js';
 import { Markdown } from './Markdown.jsx';
 import { LiveDoc } from './LiveDoc.jsx';
@@ -68,7 +69,7 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
   }
   if (!detail) return <div className="modal-backdrop"><div className="modal small"><p className="muted">Loading…</p></div></div>;
 
-  const { card, checklists, attachments, comments, activity, time_entries = [], fields = [] } = detail;
+  const { card, checklists, attachments, comments, activity, time_entries = [], fields = [], mirrors = [] } = detail;
   const patchCard = (body) => run(() => api.patch(`/cards/${card.id}`, body));
   const cardLabels = labels.filter((l) => card.label_ids.includes(l.id));
   const due = dueStatus(card.due_date, card.completed);
@@ -254,6 +255,7 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
             <TimeTracking card={card} entries={time_entries} meId={me.id} run={run} readOnly={!canEdit} />
 
             <CardDependencies card={card} boardCards={boardCards} run={run} readOnly={!canEdit} />
+            <CardMirrors card={card} mirrors={mirrors} run={run} readOnly={!canEdit} />
           </div>
 
           <aside className="modal-side">
