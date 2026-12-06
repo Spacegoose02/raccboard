@@ -6,6 +6,8 @@ import { formatDate } from '../dates.js';
 import { Menu } from './ui.jsx';
 import { FormsSection } from './Forms.jsx';
 import { PRIORITIES } from './Planning.jsx';
+import { SprintSummary } from './AiPlanning.jsx';
+import { useAiEnabled } from '../ai.js';
 
 const origin = () => (IS_NATIVE ? (getSettings().serverUrl || '').replace(/\/+$/, '') : window.location.origin);
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => alert('Copied.'), () => window.prompt('Copy this:', text));
@@ -27,6 +29,8 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
+  const aiOn = useAiEnabled();
+  const [summaryFor, setSummaryFor] = useState(null);
   const act = async (fn) => { try { const r = await fn(); if (r?.rolled) alert(`${r.rolled} unfinished card${r.rolled === 1 ? '' : 's'} moved on.`); } catch (e) { alert(e.message); } onChanged(); };
   const stats = (id) => {
     const cs = cards.filter((c) => c.sprint_id === id);
@@ -45,6 +49,7 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
           {canEdit && <Menu items={[
             s.status !== 'active' && { label: '▶ Start sprint', onClick: () => act(() => api.patch(`/sprints/${s.id}`, { status: 'active' })) },
             s.status === 'active' && { label: '■ Close sprint', onClick: () => act(() => api.patch(`/sprints/${s.id}`, { status: 'closed' })) },
+            aiOn && { label: '✨ Summary', onClick: () => setSummaryFor(s) },
             { label: 'Rename', onClick: () => { const n = window.prompt('Sprint name', s.name); if (n) act(() => api.patch(`/sprints/${s.id}`, { name: n })); } },
             { label: 'Set end date', onClick: () => { const d = window.prompt('End date (YYYY-MM-DD)', s.end_date || ''); if (d !== null) act(() => api.patch(`/sprints/${s.id}`, { end_date: d || null })); } },
             { label: 'Delete', danger: true, onClick: () => confirm(`Delete ${s.name}? Its cards go back to the backlog.`) && act(() => api.del(`/sprints/${s.id}`)) },
@@ -62,6 +67,7 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
           <button className="btn primary" onClick={() => { act(() => api.post(`/boards/${boardId}/sprints`, { name, start_date: start || null, end_date: end || null })); setName(''); setStart(''); setEnd(''); }}>Add sprint</button>
         </div>
       )}
+      {summaryFor && <SprintSummary sprint={summaryFor} onClose={() => setSummaryFor(null)} />}
     </Drawer>
   );
 }
