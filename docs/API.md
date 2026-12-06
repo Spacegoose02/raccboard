@@ -73,6 +73,16 @@ Board admins manage forms: `GET|POST /boards/:id/forms`, `PATCH /forms/:id` (`{t
 
 Public, no sign-in: `GET /forms/:token` returns the questions; `POST /forms/:token {answers: {key: value}}` creates a card. Limited to `FORM_HOURLY_LIMIT` (default 30) responses per hour per IP and per form.
 
+## Automation rules
+
+`GET|POST /boards/:id/automations`, `PATCH /automations/:id {enabled}`, `DELETE /automations/:id`, `POST /automations/:id/run` (scheduled rules only; returns `{changed}`).
+
+A rule is `{trigger, trigger_list_id?, trigger_value?, conditions?, action, action_value?}`:
+
+- Triggers on changes: `card_added`, `card_moved`, `card_completed`, `checklist_completed`. Scheduled (checked about every 5 minutes): `due_soon` (trigger_value = days), `overdue`, `inactive` (days without changes), and `schedule` (trigger_value = `{every: day|week|month, day, hour}`, server time). due_soon, overdue and inactive act once per card for each due date or quiet spell.
+- `conditions` (all must match, up to 10): `has_label`, `lacks_label`, `in_list`, `not_in_list`, `has_member` (with a `value`), `priority_at_least` (0–4), `unassigned`, `has_due`, `no_due`, `overdue`, `completed`, `not_completed`.
+- Actions: `complete`, `uncomplete`, `archive`, `move_to_list`, `add_label`, `remove_label`, `join_actor` (change triggers only), `set_due_days`, `remove_due`, `set_priority`, `notify_members` (optional message), `add_comment`.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

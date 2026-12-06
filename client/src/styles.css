@@ -1037,3 +1037,6 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .public-form .field { display: flex; flex-direction: column; gap: 4px; }
 .form-intro { white-space: pre-wrap; }
 .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+/* Automation conditions */
+.rule-cond { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

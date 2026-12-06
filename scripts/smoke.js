@@ -289,6 +289,31 @@ await call('DELETE', `/boards/${shared.id}`);
   await call('DELETE', `/boards/${fb.id}`);
 }
 
+// Conditional and scheduled automations
+{
+  const ab = await call('POST', '/boards', { name: 'Automation board' });
+  const todo = await call('POST', `/boards/${ab.id}/lists`, { name: 'Todo' });
+  const done = await call('POST', `/boards/${ab.id}/lists`, { name: 'Done' });
+  const urgent = (await call('GET', `/boards/${ab.id}`)).labels[0];
+  await call('POST', `/boards/${ab.id}/automations`, { trigger: 'card_completed', action: 'move_to_list', action_value: done.id,
+    conditions: [{ type: 'has_label', value: urgent.id }] });
+  const c1 = await call('POST', `/lists/${todo.id}/cards`, { title: 'Labelled' });
+  const c2 = await call('POST', `/lists/${todo.id}/cards`, { title: 'Plain' });
+  await call('PUT', `/cards/${c1.id}/labels/${urgent.id}`);
+  await call('PATCH', `/cards/${c1.id}`, { completed: true });
+  await call('PATCH', `/cards/${c2.id}`, { completed: true });
+  const after = (await call('GET', `/boards/${ab.id}`)).cards;
+  check(after.find((c) => c.id === c1.id).list_id === done.id && after.find((c) => c.id === c2.id).list_id === todo.id, 'rule conditions limit which cards a rule acts on');
+  await call('PATCH', `/cards/${c2.id}`, { completed: false, due_date: '2020-01-01' });
+  const od = await call('POST', `/boards/${ab.id}/automations`, { trigger: 'overdue', action: 'set_priority', action_value: '4' });
+  check((await call('POST', `/automations/${od.id}/run`)).changed === 1, 'a scheduled rule can be run now');
+  check((await call('GET', `/boards/${ab.id}`)).cards.find((c) => c.id === c2.id).priority === 4, 'the overdue rule changed the card');
+  check((await call('POST', `/automations/${od.id}/run`)).changed === 0, 'scheduled rules handle each card once');
+  const sch = await call('POST', `/boards/${ab.id}/automations`, { trigger: 'schedule', trigger_value: { every: 'week', day: 1, hour: 9 }, trigger_list_id: done.id, action: 'archive' });
+  check(JSON.parse(sch.trigger_value).every === 'week', 'calendar rules are saved');
+  await call('DELETE', `/boards/${ab.id}`);
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });

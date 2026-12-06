@@ -472,6 +472,19 @@ const migrations = [
   );
   CREATE INDEX idx_forms_board ON forms(board_id);
   `,
+  // v25: automation conditions and scheduled triggers (due soon, overdue, inactive, on a calendar)
+  `
+  ALTER TABLE automations ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automations ADD COLUMN trigger_value TEXT;
+  ALTER TABLE automations ADD COLUMN last_run_at TEXT;
+  CREATE TABLE automation_runs (
+    rule_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    run_key TEXT NOT NULL,
+    ran_at TEXT NOT NULL,
+    PRIMARY KEY (rule_id, card_id, run_key)
+  );
+  `,
 ];
 
 function migrate() {
