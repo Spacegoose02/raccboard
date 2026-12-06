@@ -483,6 +483,7 @@ const migrations = [
     run_key TEXT NOT NULL,
     ran_at TEXT NOT NULL,
     PRIMARY KEY (rule_id, card_id, run_key)
+  );
   `,
   // v26: a wiki page per board (Markdown, edited live)
   `
