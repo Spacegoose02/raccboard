@@ -492,6 +492,7 @@ const migrations = [
     body TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     updated_by TEXT REFERENCES users(id) ON DELETE SET NULL
+  );
   `,
   // v27: Slack/Discord channels per board and the GitHub integration
   `
