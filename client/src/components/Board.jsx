@@ -435,7 +435,6 @@ export default function Board({ boardId, cardId }) {
             isOwner && { label: '🔗 Link, forms & email', onClick: () => setShowExtras(true) },
             aiOn && { label: '✨ Cards from text…', onClick: () => setAiTool('cards') },
             aiOn && { label: '✨ Triage cards…', onClick: () => setAiTool('triage') },
-            isOwner && { label: '🔗 Link & email', onClick: () => setShowExtras(true) },
             { label: selecting ? '☑ Stop selecting' : '☑ Select cards', onClick: () => { setSelecting(!selecting); setSelected([]); } },
             { label: '🗃 Archived items', onClick: () => setShowArchived(true) },
             ...csvItems,
