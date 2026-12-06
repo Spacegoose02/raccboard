@@ -452,6 +452,26 @@ const migrations = [
   CREATE INDEX idx_card_mirrors_list ON card_mirrors(list_id, position);
   CREATE INDEX idx_card_mirrors_board ON card_mirrors(board_id);
   `,
+  // v24: public intake forms that create cards
+  `
+  CREATE TABLE forms (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    intro TEXT NOT NULL DEFAULT '',
+    thanks TEXT NOT NULL DEFAULT '',
+    list_id TEXT REFERENCES lists(id) ON DELETE SET NULL,
+    label_ids TEXT NOT NULL DEFAULT '[]',
+    fields TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    submit_count INTEGER NOT NULL DEFAULT 0,
+    last_submit_at TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_forms_board ON forms(board_id);
+  `,
 ];
 
 function migrate() {

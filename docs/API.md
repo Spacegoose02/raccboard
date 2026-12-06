@@ -67,6 +67,12 @@ Each inbox notification is pushed with `data`: `notification_id`, `board_id`, `c
 - In `GET /boards/:id`, mirrored cards carry `mirror_id`, `origin_board_id` and `origin_board_name`. They only appear for people who can open the card's home board.
 - `GET /roadmap` (`?epics=1` for epics only): per visible board, dated cards and epics with `start`, `end`, `epic`, `progress`, `parent_id`.
 
+## Intake forms
+
+Board admins manage forms: `GET|POST /boards/:id/forms`, `PATCH /forms/:id` (`{title, intro, thanks, list_id, label_ids, fields, enabled, rotate}`), `DELETE /forms/:id`. `fields` is a list of `{label, type, required, options?, maps_to?}` where type is text, textarea, email, number, date, select or checkbox, and `maps_to` is `title` or `due_date`.
+
+Public, no sign-in: `GET /forms/:token` returns the questions; `POST /forms/:token {answers: {key: value}}` creates a card. Limited to `FORM_HOURLY_LIMIT` (default 30) responses per hour per IP and per form.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:

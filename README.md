@@ -74,6 +74,7 @@ Open http://localhost:3000. One process serves both the built client and the API
 | `ANTHROPIC_API_KEY` | (unset) | Turns on the optional AI helpers (✨ Suggest steps on cards, ✨ Summary on boards). Card and board text is sent to Anthropic when someone uses them |
 | `AI_MODEL`      | `claude-opus-5-5` | Claude model the AI helpers use |
 | `AI_HOURLY_LIMIT` | `60`   | AI requests each user may make per hour |
+| `FORM_HOURLY_LIMIT` | `30` | Public form responses accepted per hour from one IP address (and per form) |
 | `FCM_SERVICE_ACCOUNT` | (unset) | Firebase service-account JSON (or a path to it). Turns on Android push notifications, see [Push notifications](#push-notifications-android) |
 
 See [Accounts and sign-in](#accounts-and-sign-in) for the `OIDC_*` variables.

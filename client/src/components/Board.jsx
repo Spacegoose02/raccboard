@@ -409,7 +409,7 @@ export default function Board({ boardId, cardId }) {
         {isOwner && <a className="btn subtle wide-only" href={`#/settings/board/${boardId}`}>⚙ Board settings</a>}
         {canEdit && <button className="btn subtle wide-only" onClick={() => setShowRules(true)} title="Automation rules">⚡ Automation</button>}
         <button className="btn subtle wide-only" onClick={() => setShowSprints(true)} title="Sprints">🏃 Sprints</button>
-        {isOwner && <button className="btn subtle wide-only" onClick={() => setShowExtras(true)} title="Public link, email to board and card aging">🔗 Link &amp; email</button>}
+        {isOwner && <button className="btn subtle wide-only" onClick={() => setShowExtras(true)} title="Public link, forms, email to board and card aging">🔗 Link, forms &amp; email</button>}
         {canEdit && <button className="btn subtle wide-only" onClick={() => setShowArchived(true)}>🗃 Archived items</button>}
         <Menu className="wide-only" label="⇅ CSV" items={csvItems} />
         {isOwner && <button className="btn subtle wide-only" onClick={toggleLayout} title="Switch how cards look on this board">{board.layout === 'simple' ? '▤ Card view' : '☐ Box view'}</button>}
@@ -421,7 +421,7 @@ export default function Board({ boardId, cardId }) {
             { label: '⚡ Automation', onClick: () => setShowRules(true) },
             { label: '🏃 Sprints', onClick: () => setShowSprints(true) },
             { label: '🕘 Activity', onClick: () => setShowActivity(true) },
-            isOwner && { label: '🔗 Link & email', onClick: () => setShowExtras(true) },
+            isOwner && { label: '🔗 Link, forms & email', onClick: () => setShowExtras(true) },
             { label: selecting ? '☑ Stop selecting' : '☑ Select cards', onClick: () => { setSelecting(!selecting); setSelected([]); } },
             { label: '🗃 Archived items', onClick: () => setShowArchived(true) },
             ...csvItems,
@@ -528,7 +528,7 @@ export default function Board({ boardId, cardId }) {
           onDone={(archived) => { if (archived) setSelected([]); load(); }} />
       )}
       {showSprints && <SprintsDrawer boardId={boardId} sprints={data.sprints || []} cards={data.cards} canEdit={canEdit} onClose={() => setShowSprints(false)} onChanged={load} />}
-      {showExtras && <BoardExtrasDrawer board={board} lists={data.lists} onClose={() => setShowExtras(false)} onChanged={load} />}
+      {showExtras && <BoardExtrasDrawer board={board} lists={data.lists} labels={data.labels} onClose={() => setShowExtras(false)} onChanged={load} />}
       {view === 'board' && !lanes && listOrder.length > 1 && (
         <nav className="list-pager" aria-label="Jump to list">
           {listOrder.map((id, i) => listsById[id] && (
