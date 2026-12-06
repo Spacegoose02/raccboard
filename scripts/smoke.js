@@ -244,6 +244,97 @@ await call('DELETE', `/boards/${shared.id}`);
   check((await call('GET', '/push/status')).devices === 0, 'signing out removes the device');
 }
 
+// Mirrored cards and the cross-board roadmap
+{
+  const home = await call('POST', '/boards', { name: 'Mirror home' });
+  const hl = await call('POST', `/boards/${home.id}/lists`, { name: 'Todo' });
+  const away = await call('POST', '/boards', { name: 'Mirror away' });
+  const al = await call('POST', `/boards/${away.id}/lists`, { name: 'Inbox' });
+  const mc = await call('POST', `/lists/${hl.id}/cards`, { title: 'Shared task' });
+  await call('PATCH', `/cards/${mc.id}`, { due_date: '2026-12-20' });
+  const ms = await call('POST', `/cards/${mc.id}/mirrors`, { board_id: away.id, list_id: al.id });
+  check(ms.length === 1 && ms[0].board_id === away.id, 'a card can be mirrored to another board');
+  const awayData = await call('GET', `/boards/${away.id}`);
+  const mirrored = awayData.cards.find((c) => c.id === mc.id);
+  check(mirrored?.mirror_id && mirrored.list_id === al.id && mirrored.origin_board_name === 'Mirror home', 'the mirror shows on the other board');
+  await call('PATCH', `/cards/${mc.id}`, { title: 'Shared task, renamed' });
+  check((await call('GET', `/boards/${away.id}`)).cards.find((c) => c.id === mc.id).title === 'Shared task, renamed', 'edits show on every board');
+  const dup = await fetch(`${base}/cards/${mc.id}/mirrors`, { method: 'POST', headers, body: JSON.stringify({ list_id: al.id }) });
+  check(dup.status === 409, 'a card is mirrored once per board');
+  const rm = await call('GET', '/roadmap');
+  check(rm.some((b) => b.id === home.id && b.items.some((i) => i.id === mc.id && i.end === '2026-12-20')), 'the roadmap lists dated cards across boards');
+  await call('DELETE', `/mirrors/${ms[0].id}`);
+  check(!(await call('GET', `/boards/${away.id}`)).cards.some((c) => c.id === mc.id), 'removing a mirror leaves the card on its home board');
+  await call('DELETE', `/boards/${home.id}`);
+  await call('DELETE', `/boards/${away.id}`);
+}
+
+// Public intake forms
+{
+  const fb = await call('POST', '/boards', { name: 'Form board' });
+  const fl = await call('POST', `/boards/${fb.id}/lists`, { name: 'Requests' });
+  const form = await call('POST', `/boards/${fb.id}/forms`, { title: 'Ask us', list_id: fl.id, fields: [
+    { label: 'What do you need?', type: 'text', required: true }, { label: 'Details', type: 'textarea' }] });
+  check(form.token && form.fields[0].maps_to === 'title', 'a board admin creates a form');
+  const pub = await fetch(`${base}/forms/${form.token}`);
+  check(pub.ok && (await pub.json()).fields.length === 2, 'anyone can open the form without signing in');
+  const post = (body) => fetch(`${base}/forms/${form.token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  check((await post({ answers: {} })).status === 400, 'required questions are checked');
+  check((await post({ answers: { q1: 'New fence', q2: 'Back garden' } })).status === 201, 'a response is accepted without signing in');
+  await post({ answers: { q1: 'Spam' }, website: 'http://spam' });
+  const fd = await call('GET', `/boards/${fb.id}`);
+  check(fd.cards.length === 1 && fd.cards[0].title === 'New fence' && fd.cards[0].list_id === fl.id, 'a response becomes a card; the honeypot catches bots');
+  await call('PATCH', `/forms/${form.id}`, { enabled: false });
+  check((await fetch(`${base}/forms/${form.token}`)).status === 404, 'a closed form is not found');
+  await call('DELETE', `/boards/${fb.id}`);
+}
+
+// Conditional and scheduled automations
+{
+  const ab = await call('POST', '/boards', { name: 'Automation board' });
+  const todo = await call('POST', `/boards/${ab.id}/lists`, { name: 'Todo' });
+  const done = await call('POST', `/boards/${ab.id}/lists`, { name: 'Done' });
+  const urgent = (await call('GET', `/boards/${ab.id}`)).labels[0];
+  await call('POST', `/boards/${ab.id}/automations`, { trigger: 'card_completed', action: 'move_to_list', action_value: done.id,
+    conditions: [{ type: 'has_label', value: urgent.id }] });
+  const c1 = await call('POST', `/lists/${todo.id}/cards`, { title: 'Labelled' });
+  const c2 = await call('POST', `/lists/${todo.id}/cards`, { title: 'Plain' });
+  await call('PUT', `/cards/${c1.id}/labels/${urgent.id}`);
+  await call('PATCH', `/cards/${c1.id}`, { completed: true });
+  await call('PATCH', `/cards/${c2.id}`, { completed: true });
+  const after = (await call('GET', `/boards/${ab.id}`)).cards;
+  check(after.find((c) => c.id === c1.id).list_id === done.id && after.find((c) => c.id === c2.id).list_id === todo.id, 'rule conditions limit which cards a rule acts on');
+  await call('PATCH', `/cards/${c2.id}`, { completed: false, due_date: '2020-01-01' });
+  const od = await call('POST', `/boards/${ab.id}/automations`, { trigger: 'overdue', action: 'set_priority', action_value: '4' });
+  check((await call('POST', `/automations/${od.id}/run`)).changed === 1, 'a scheduled rule can be run now');
+  check((await call('GET', `/boards/${ab.id}`)).cards.find((c) => c.id === c2.id).priority === 4, 'the overdue rule changed the card');
+  check((await call('POST', `/automations/${od.id}/run`)).changed === 0, 'scheduled rules handle each card once');
+  const sch = await call('POST', `/boards/${ab.id}/automations`, { trigger: 'schedule', trigger_value: { every: 'week', day: 1, hour: 9 }, trigger_list_id: done.id, action: 'archive' });
+  check(JSON.parse(sch.trigger_value).every === 'week', 'calendar rules are saved');
+  await call('DELETE', `/boards/${ab.id}`);
+}
+
+// Live co-editing and the board wiki
+{
+  const cb = await call('POST', '/boards', { name: 'Co-edit board' });
+  const cl = await call('POST', `/boards/${cb.id}/lists`, { name: 'Todo' });
+  const cc = await call('POST', `/lists/${cl.id}/cards`, { title: 'Shared notes' });
+  const key = `card:${cc.id}`;
+  const doc = await call('GET', `/collab/${key}`);
+  check(doc.version === 0 && doc.text === '', 'a description opens for live editing');
+  const one = await call('POST', `/collab/${key}`, { version: 0, edit: { from: 0, to: 0, insert: 'milk\n' } });
+  // A second person typed at the same time, based on version 0: their edit is rebased after the first.
+  const two = await call('POST', `/collab/${key}`, { version: 0, edit: { from: 0, to: 0, insert: 'Shopping:\n' } });
+  check(one.version === 1 && two.version === 2, 'concurrent edits are ordered');
+  const card = await call('GET', `/cards/${cc.id}`);
+  check(card.card.description === 'milk\nShopping:\n', 'edits are saved to the card as they arrive');
+  const stale = await fetch(`${base}/collab/${key}`, { method: 'POST', headers, body: JSON.stringify({ version: 99, edit: { from: 0, to: 0, insert: 'x' } }) });
+  check(stale.status === 409, 'an edit from an unknown version asks the editor to resync');
+  await call('POST', `/collab/wiki:${cb.id}`, { version: 0, edit: { from: 0, to: 0, insert: '# How we work' } });
+  check((await call('GET', `/boards/${cb.id}/wiki`)).body === '# How we work', 'the board wiki saves live edits');
+  await call('DELETE', `/boards/${cb.id}`);
+}
+
 // Slack/Discord channels and GitHub
 {
   const { createHmac } = await import('node:crypto');

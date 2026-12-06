@@ -9,6 +9,10 @@ import { assertBoard, assertNotGuest, boardRole, boardUsers, RANK, VISIBLE_BOARD
 import { sharingRouter } from './sharing.js';
 import { workspacesRouter } from './workspaces.js';
 import { csvRouter } from './csv.js';
+import { cardMirrors, mirroredCards, mirrorsRouter } from './mirrors.js';
+import { formsRouter, publicFormsRouter } from './forms.js';
+import { automationsRouter } from './automations.js';
+import { collabRouter, forgetDoc } from './collab.js';
 import { chatRouter, githubPublicRouter } from './chat.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
@@ -48,6 +52,7 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use(feedRouter);
 // Public read-only board links and email-to-board are authenticated by their secret tokens.
 api.use(publicRouter);
+api.use(publicFormsRouter);
 api.use(githubPublicRouter);
 api.use(authRouter);
 api.use(requireUser);
@@ -67,6 +72,10 @@ api.use((req, res, next) => {
 api.use(sharingRouter);
 api.use(workspacesRouter);
 api.use(csvRouter);
+api.use(mirrorsRouter);
+api.use(formsRouter);
+api.use(automationsRouter);
+api.use(collabRouter);
 api.use(chatRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
@@ -222,6 +231,8 @@ api.get('/boards/:id', (req, res) => {
     (values[v.card_id] ||= {})[v.field_id] = v.value;
   }
   for (const c of cards) c.field_values = values[c.id] || {};
+  cards.push(...mirroredCards(board.id, req.user));
+  cards.sort((a, b) => a.position - b.position);
   const sprints = db.prepare('SELECT * FROM sprints WHERE board_id = ? ORDER BY COALESCE(start_date, created_at)').all(board.id);
   const my_role = boardRole(board.id, req.user);
   const safeBoard = RANK[my_role] >= RANK.admin ? board : { ...board, public_token: null, inbound_token: null };
@@ -456,7 +467,7 @@ api.get('/cards/:id', (req, res) => {
     WHERE c.parent_id = ? AND c.archived = 0 ORDER BY c.created_at`).all(card.id);
   const time_entries = db.prepare(`SELECT t.*, u.display_name AS user_name FROM time_entries t LEFT JOIN users u ON u.id = t.user_id
     WHERE t.card_id = ? ORDER BY t.started_at DESC LIMIT 100`).all(card.id);
-  res.json({ card: { ...card, list_name: list.name, label_ids, member_ids, field_values, blocked_by, blocking, parent, children, my_role: boardRole(card.board_id, req.user) }, checklists, attachments, comments, activity, time_entries, fields: boardFields(card.board_id) });
+  res.json({ card: { ...card, list_name: list.name, label_ids, member_ids, field_values, blocked_by, blocking, parent, children, my_role: boardRole(card.board_id, req.user) }, checklists, attachments, comments, activity, time_entries, fields: boardFields(card.board_id), mirrors: cardMirrors(card.id, req.user) });
 });
 
 api.patch('/cards/:id', (req, res) => {
@@ -490,6 +501,7 @@ api.patch('/cards/:id', (req, res) => {
       }
     }
     if ('title' in b && str(b.title) && str(b.title, CARD_TITLE_MAX) !== card.title) log(`renamed this card to "${str(b.title, 300)}"`, { field: 'title', from: card.title, to: str(b.title, CARD_TITLE_MAX) });
+    if ('description' in b && b.description !== card.description) forgetDoc(`card:${card.id}`);
     if ('description' in b && b.description !== card.description) log('updated the description', { field: 'description', from: card.description, to: typeof b.description === 'string' ? b.description.slice(0, 100000) : '' });
     if ('due_date' in b && dateOrNull(b.due_date) !== card.due_date) log(b.due_date ? `set the due date to ${b.due_date}` : 'removed the due date', { field: 'due_date', from: card.due_date, to: dateOrNull(b.due_date) });
     if ('start_date' in b && dateOrNull(b.start_date) !== card.start_date) log(b.start_date ? `set the start date to ${b.start_date}` : 'removed the start date', { field: 'start_date', from: card.start_date, to: dateOrNull(b.start_date) });
