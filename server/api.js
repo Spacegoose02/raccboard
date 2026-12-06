@@ -12,6 +12,7 @@ import { csvRouter } from './csv.js';
 import { cardMirrors, mirroredCards, mirrorsRouter } from './mirrors.js';
 import { formsRouter, publicFormsRouter } from './forms.js';
 import { automationsRouter } from './automations.js';
+import { collabRouter, forgetDoc } from './collab.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
@@ -71,6 +72,7 @@ api.use(csvRouter);
 api.use(mirrorsRouter);
 api.use(formsRouter);
 api.use(automationsRouter);
+api.use(collabRouter);
 api.use(calendarRouter);
 api.use(emailRouter);
 api.use(featuresRouter);
@@ -495,6 +497,7 @@ api.patch('/cards/:id', (req, res) => {
       }
     }
     if ('title' in b && str(b.title) && str(b.title, CARD_TITLE_MAX) !== card.title) log(`renamed this card to "${str(b.title, 300)}"`, { field: 'title', from: card.title, to: str(b.title, CARD_TITLE_MAX) });
+    if ('description' in b && b.description !== card.description) forgetDoc(`card:${card.id}`);
     if ('description' in b && b.description !== card.description) log('updated the description', { field: 'description', from: card.description, to: typeof b.description === 'string' ? b.description.slice(0, 100000) : '' });
     if ('due_date' in b && dateOrNull(b.due_date) !== card.due_date) log(b.due_date ? `set the due date to ${b.due_date}` : 'removed the due date', { field: 'due_date', from: card.due_date, to: dateOrNull(b.due_date) });
     if ('start_date' in b && dateOrNull(b.start_date) !== card.start_date) log(b.start_date ? `set the start date to ${b.start_date}` : 'removed the start date', { field: 'start_date', from: card.start_date, to: dateOrNull(b.start_date) });

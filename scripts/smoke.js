@@ -314,6 +314,27 @@ await call('DELETE', `/boards/${shared.id}`);
   await call('DELETE', `/boards/${ab.id}`);
 }
 
+// Live co-editing and the board wiki
+{
+  const cb = await call('POST', '/boards', { name: 'Co-edit board' });
+  const cl = await call('POST', `/boards/${cb.id}/lists`, { name: 'Todo' });
+  const cc = await call('POST', `/lists/${cl.id}/cards`, { title: 'Shared notes' });
+  const key = `card:${cc.id}`;
+  const doc = await call('GET', `/collab/${key}`);
+  check(doc.version === 0 && doc.text === '', 'a description opens for live editing');
+  const one = await call('POST', `/collab/${key}`, { version: 0, edit: { from: 0, to: 0, insert: 'milk\n' } });
+  // A second person typed at the same time, based on version 0: their edit is rebased after the first.
+  const two = await call('POST', `/collab/${key}`, { version: 0, edit: { from: 0, to: 0, insert: 'Shopping:\n' } });
+  check(one.version === 1 && two.version === 2, 'concurrent edits are ordered');
+  const card = await call('GET', `/cards/${cc.id}`);
+  check(card.card.description === 'milk\nShopping:\n', 'edits are saved to the card as they arrive');
+  const stale = await fetch(`${base}/collab/${key}`, { method: 'POST', headers, body: JSON.stringify({ version: 99, edit: { from: 0, to: 0, insert: 'x' } }) });
+  check(stale.status === 409, 'an edit from an unknown version asks the editor to resync');
+  await call('POST', `/collab/wiki:${cb.id}`, { version: 0, edit: { from: 0, to: 0, insert: '# How we work' } });
+  check((await call('GET', `/boards/${cb.id}/wiki`)).body === '# How we work', 'the board wiki saves live edits');
+  await call('DELETE', `/boards/${cb.id}`);
+}
+
 // Regression checks for bug fixes
 {
   const bl = await call('POST', `/boards/${board.id}/lists`, { name: 'Old stuff' });

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CardFields } from './CustomFields.jsx';
 import { CardDependencies } from './Dependencies.jsx';
 import { CardPlanning, SubCards, TimeTracking } from './Planning.jsx';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { api, apiUrl } from '../api.js';
 import { COLORS } from '../config.js';
 import { dueStatus, formatDate, timeAgo } from '../dates.js';
@@ -15,9 +13,10 @@ import { useAiEnabled } from '../ai.js';
 import EmailCard from './EmailCard.jsx';
 import { CardMirrors } from './Mirrors.jsx';
 import { canComment, canEdit as roleCanEdit } from '../roles.js';
+import { Markdown } from './Markdown.jsx';
+import { LiveDoc } from './LiveDoc.jsx';
 
-const mdComponents = { a: (props) => <a {...props} target="_blank" rel="noreferrer noopener" /> };
-const Markdown = ({ children }) => <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>{children}</ReactMarkdown></div>;
+
 
 export default function CardModal({ cardId, labels, people = [], lists = [], boardCards = [], sprints = [], onChanged, onClose }) {
   const [detail, setDetail] = useState(null);
@@ -220,7 +219,8 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
 
             <CardPlanning card={card} sprints={sprints} patchCard={patchCard} readOnly={!canEdit} />
 
-            <Description value={card.description} onSave={(description) => patchCard({ description })} readOnly={!canEdit} onDirty={(d) => setDraftDirty('description', d)} />
+            <LiveDoc docKey={`card:${card.id}`} value={card.description} heading="≡ Description" readOnly={!canEdit} onDone={() => run(async () => {})}
+              placeholder="Add a more detailed description… (Markdown supported)" emptyText="No description." />
 
             <CardFields card={card} fields={fields} run={run} readOnly={!canEdit} />
 
@@ -271,57 +271,6 @@ function formatSize(n) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function Description({ value, onSave, readOnly, onDirty }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const [tab, setTab] = useState('write');
-  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
-  useEffect(() => { onDirty?.(editing && (draft || '') !== (value || '')); }, [editing, draft, value, onDirty]);
-  const cancel = () => { setDraft(value); setEditing(false); setTab('write'); };
-  if (readOnly) {
-    return (
-      <section className="section">
-        <div className="section-head"><h4>≡ Description</h4></div>
-        {value ? <Markdown>{value}</Markdown> : <p className="muted">No description.</p>}
-      </section>
-    );
-  }
-  return (
-    <section className="section">
-      <div className="section-head">
-        <h4>≡ Description</h4>
-        {!editing && value && <button className="btn" onClick={() => setEditing(true)}>Edit</button>}
-      </div>
-      {!editing ? (
-        value ? <div onClick={(e) => { if (e.target.tagName !== 'A' && e.target.tagName !== 'INPUT') setEditing(true); }}><Markdown>{value}</Markdown></div>
-          : <button className="placeholder-box" onClick={() => setEditing(true)}>Add a more detailed description… (Markdown supported)</button>
-      ) : (
-        <div className="md-editor">
-          <div className="tabs">
-            <button className={tab === 'write' ? 'active' : ''} onClick={() => setTab('write')}>Write</button>
-            <button className={tab === 'preview' ? 'active' : ''} onClick={() => setTab('preview')}>Preview</button>
-          </div>
-          {tab === 'write' ? (
-            <textarea autoFocus rows={8} value={draft} onChange={(e) => setDraft(e.target.value)}
-              placeholder="Markdown: **bold**, _italic_, - lists, [links](https://…), - [ ] tasks, tables…"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { onSave(draft); setEditing(false); }
-              }} />
-          ) : (
-            <div className="md-preview">{draft ? <Markdown>{draft}</Markdown> : <p className="muted">Nothing to preview.</p>}</div>
-          )}
-          <div className="row">
-            <button className="btn primary" onClick={() => { onSave(draft); setEditing(false); setTab('write'); }}>Save</button>
-            <button className="btn" onClick={cancel}>Cancel</button>
-            <span className="muted hint">Ctrl+Enter to save</span>
-          </div>
-        </div>
-      )}
-    </section>
-  );
 }
 
 function LabelsPopover({ card, labels, run, onClose }) {

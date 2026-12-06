@@ -135,6 +135,7 @@
 
 ## Next (in review)
 
+- [ ] Live co-editing: card descriptions save as you type and everyone editing sees each other's changes merged in real time ("✎ Sam is editing"); a 📖 Wiki page per board, edited the same way
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
 - [ ] Public intake forms (🔗 Link, forms & email → 📝 Forms): design questions (short answer, paragraph, email, number, date, dropdown, checkbox), pick the list and labels; anyone with the link can respond without an account and each response becomes a card. Spam protection: honeypot and per-IP limits
 - [ ] Smarter automations: conditions on any rule (label, list, member, priority, due date, completion), scheduled rules (due within N days, overdue, no changes for N days, every day/week/month at an hour) with Run now, and new actions (set priority, notify members, add a comment)

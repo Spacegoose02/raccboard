@@ -485,6 +485,15 @@ const migrations = [
     PRIMARY KEY (rule_id, card_id, run_key)
   );
   `,
+  // v26: a wiki page per board (Markdown, edited live)
+  `
+  CREATE TABLE board_wikis (
+    board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+    body TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    updated_by TEXT REFERENCES users(id) ON DELETE SET NULL
+  );
+  `,
 ];
 
 function migrate() {

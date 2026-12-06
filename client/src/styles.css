@@ -1040,3 +1040,8 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 
 /* Automation conditions */
 .rule-cond { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Live co-editing and the board wiki */
+.live-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-wiki { padding: 8px 12px 24px; max-width: 900px; overflow-y: auto; }
+.board-wiki textarea { min-height: 360px; }
