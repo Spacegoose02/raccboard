@@ -91,6 +91,13 @@ Documents are `card:<card id>` (its description) and `wiki:<board id>`.
 - `POST /collab/:key {version, edit: {from, to, insert}}` (editors) replaces `text[from, to)` with `insert` in the text as of `version`. Edits based on an older version are moved past the ones that landed first. Returns `{version, edit}` as applied, or `409 {version, text}` when the version is unknown (fetch the document again and resend). Each edit is saved at once and sent to the board's live stream (`GET /boards/:id/events`) as a `collab` event `{key, version, edit, by}`.
 - `GET /boards/:id/wiki` → `{body, version, updated_at, updated_by_name}`.
 
+## Slack, Discord and GitHub
+
+Board admins only.
+
+- `GET|POST /boards/:id/chat-hooks {url, events}`, `DELETE /boards/:id/chat-hooks/:hook`, `POST /boards/:id/chat-hooks/:hook/test`. `url` must be a Slack (`https://hooks.slack.com/services/…`) or Discord (`https://discord.com/api/webhooks/…`) incoming webhook. `events` is `cards` (default), `completed` or `all`. Activity is posted in batches about every 5 seconds (`CHAT_BATCH_MS`). The URL is never returned.
+- `GET|POST|DELETE /boards/:id/github`. POST turns it on (or sets `list_id`; `rotate: true` makes a new URL and secret) and returns `{token, secret}` once. Point a GitHub repository webhook at `POST /api/github/<token>` with content type `application/json`, that secret, and the Issues and Pull requests events. Opened issues and PRs become cards (`#<number> <title>`), closing an issue or merging a PR completes its card, reopening un-completes it, and editing the title renames it. Requests without a valid `X-Hub-Signature-256` get 401.
+
 ## Webhooks
 
 Board owners can add up to 10 webhook URLs per board in **Settings → API & webhooks**. After each successful change to the board, Raccboard POSTs:
