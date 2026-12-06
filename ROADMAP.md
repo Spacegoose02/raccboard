@@ -138,6 +138,7 @@
 - [ ] Drag and drop with swimlanes on: dropping a card into another cell moves it to that list and gives it that lane's member, label, priority, sprint or parent
 - [ ] Public intake forms (🔗 Link, forms & email → 📝 Forms): design questions (short answer, paragraph, email, number, date, dropdown, checkbox), pick the list and labels; anyone with the link can respond without an account and each response becomes a card. Spam protection: honeypot and per-IP limits
 - [ ] Android push notifications for the inbox through Firebase Cloud Messaging (off until google-services.json and FCM_SERVICE_ACCOUNT are set); tap to open the card
+- [ ] Mirrored cards: show one card on several boards (🔗 Also on other boards in the card); it stays one card, so edits show everywhere. Cross-board Roadmap page (🗺): dated cards and epics from every board on one timeline, epics spanning their sub-cards with progress
 - [ ] Sub-cards with a progress roll-up, priority and point estimates, time tracking (timer and logged time)
 - [ ] My work page across every board, saved views, bulk select and edit, swimlanes (member, label, priority, sprint, parent)
 - [ ] Sprints with carry-over, Reports view (workload, priority, throughput, cycle time, burndown)
