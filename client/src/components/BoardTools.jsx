@@ -4,6 +4,7 @@ import { IS_NATIVE } from '../config.js';
 import { getSettings } from '../settings.js';
 import { formatDate } from '../dates.js';
 import { Menu } from './ui.jsx';
+import { FormsSection } from './Forms.jsx';
 import { PRIORITIES } from './Planning.jsx';
 import { SprintSummary } from './AiPlanning.jsx';
 import { useAiEnabled } from '../ai.js';
@@ -73,7 +74,7 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
 
 /* ---------- Public link, email to board, card aging ---------- */
 
-export function BoardExtrasDrawer({ board, lists, onClose, onChanged }) {
+export function BoardExtrasDrawer({ board, lists, labels = [], onClose, onChanged }) {
   const [b, setB] = useState(board);
   useEffect(() => setB(board), [board]);
   const [listId, setListId] = useState(board.inbound_list_id || '');
@@ -117,6 +118,7 @@ export function BoardExtrasDrawer({ board, lists, onClose, onChanged }) {
           </div>
         ) : <button className="btn primary" onClick={() => run(() => api.post(`/boards/${b.id}/inbound`, { list_id: listId || null }))}>Turn on</button>}
       </section>
+      <FormsSection boardId={b.id} lists={lists} labels={labels} origin={origin()} copy={copy} />
       <section>
         <h4>Card aging</h4>
         <p className="muted small">Cards nobody has touched for a while fade out, so stale work stands out.</p>

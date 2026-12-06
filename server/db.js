@@ -437,6 +437,96 @@ const migrations = [
   );
   CREATE INDEX idx_push_devices_user ON push_devices(user_id);
   `,
+  // v23: mirrored cards (one card shown on other boards too)
+  `
+  CREATE TABLE card_mirrors (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    position REAL NOT NULL DEFAULT 0,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (card_id, board_id)
+  );
+  CREATE INDEX idx_card_mirrors_list ON card_mirrors(list_id, position);
+  CREATE INDEX idx_card_mirrors_board ON card_mirrors(board_id);
+  `,
+  // v24: public intake forms that create cards
+  `
+  CREATE TABLE forms (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    intro TEXT NOT NULL DEFAULT '',
+    thanks TEXT NOT NULL DEFAULT '',
+    list_id TEXT REFERENCES lists(id) ON DELETE SET NULL,
+    label_ids TEXT NOT NULL DEFAULT '[]',
+    fields TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    submit_count INTEGER NOT NULL DEFAULT 0,
+    last_submit_at TEXT,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_forms_board ON forms(board_id);
+  `,
+  // v25: automation conditions and scheduled triggers (due soon, overdue, inactive, on a calendar)
+  `
+  ALTER TABLE automations ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automations ADD COLUMN trigger_value TEXT;
+  ALTER TABLE automations ADD COLUMN last_run_at TEXT;
+  CREATE TABLE automation_runs (
+    rule_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    run_key TEXT NOT NULL,
+    ran_at TEXT NOT NULL,
+    PRIMARY KEY (rule_id, card_id, run_key)
+  );
+  `,
+  // v26: a wiki page per board (Markdown, edited live)
+  `
+  CREATE TABLE board_wikis (
+    board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+    body TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    updated_by TEXT REFERENCES users(id) ON DELETE SET NULL
+  );
+  `,
+  // v27: Slack/Discord channels per board and the GitHub integration
+  `
+  CREATE TABLE chat_hooks (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    url TEXT NOT NULL,
+    events TEXT NOT NULL DEFAULT 'cards',
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    last_status TEXT,
+    last_sent_at TEXT
+  );
+  CREATE INDEX idx_chat_hooks_board ON chat_hooks(board_id);
+  CREATE TABLE github_hooks (
+    board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    secret TEXT NOT NULL,
+    list_id TEXT REFERENCES lists(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    last_event TEXT,
+    last_event_at TEXT
+  );
+  CREATE TABLE github_links (
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    url TEXT,
+    PRIMARY KEY (board_id, repo, number)
+  );
+  `,
 ];
 
 function migrate() {
@@ -473,11 +563,19 @@ const auditValue = (v) => (v === undefined || v === null || v === '' ? null : St
 // who: { name, id } of the signed-in user. change: optional { field, from, to } kept for the audit log.
 export function logActivity(boardId, cardId, who, text, change) {
   const cardTitle = cardId ? db.prepare('SELECT title FROM cards WHERE id = ?').pluck().get(cardId) ?? null : null;
+  const entry = { id: uuid(), board_id: boardId, card_id: cardId, card_title: cardTitle, actor: who.name, user_id: who.id || null, text, created_at: now() };
   db.prepare(`INSERT INTO activity (id, board_id, card_id, card_title, actor, user_id, text, field, old_value, new_value, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(uuid(), boardId, cardId, cardTitle, who.name, who.id || null, text,
-      change?.field || null, auditValue(change?.from), auditValue(change?.to), now());
+    .run(entry.id, boardId, cardId, cardTitle, who.name, who.id || null, text,
+      change?.field || null, auditValue(change?.from), auditValue(change?.to), entry.created_at);
+  for (const fn of activityListeners) {
+    try { fn(entry); } catch (e) { console.warn('Activity listener failed:', e.message); }
+  }
 }
+
+// Other modules (Slack/Discord posting) hear about every activity entry as it's written.
+const activityListeners = [];
+export const onActivity = (fn) => { activityListeners.push(fn); };
 
 // One page of a board's activity, newest first. `before` is "<created_at>|<id>" of the last row shown.
 export function boardActivity(boardId, { before, userId, cardsOnly, limit = 50 } = {}) {
