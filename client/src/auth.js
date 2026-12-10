@@ -1,3 +1,4 @@
+import { IS_NATIVE } from './config.js';
 import { clearOffline, pendingCount, writeCache } from './offline.js';
 import { clearUndo } from './undo.js';
 import { useSyncExternalStore } from 'react';
@@ -31,7 +32,8 @@ export async function loadUsers() {
 
 function accept({ user, token }) {
   // The browser keeps the HttpOnly cookie; the Android app keeps the token.
-  updateSettings({ authToken: token });
+  // Keeping it in localStorage in the browser would let any injected script read a 30-day session.
+  updateSettings({ authToken: IS_NATIVE ? token : '' });
   set({ user, setupRequired: false });
   writeCache('/auth/status', { setupRequired: false, user, signup: state.signup, forgot: state.forgot, oidc: state.oidc }); // offline start-up
   loadUsers();
