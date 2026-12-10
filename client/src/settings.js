@@ -3,6 +3,11 @@ import { useSyncExternalStore } from 'react';
 const KEY = 'rackboard.settings';
 const listeners = new Set();
 let state = load();
+// Older web versions saved the session token here; the browser only needs its HttpOnly cookie.
+if (state.authToken && !(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.())) {
+  state = { ...state, authToken: '' };
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage blocked */ }
+}
 
 function load() {
   try { return { theme: 'dark', serverUrl: '', authToken: '', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }

@@ -9,6 +9,7 @@ import { db, uuid, now, UPLOAD_DIR } from './db.js';
 import { rateLimiter } from './security.js';
 import { boardUsers } from './access.js';
 import { sendResetEmail, emailConfigured } from './email.js';
+import { PUBLIC_URL } from './dates.js';
 
 const scrypt = promisify(scryptCb);
 const COOKIE = 'rb_session';
@@ -266,7 +267,8 @@ authRouter.get('/auth/status', (req, res) => {
     setupRequired: userCount() === 0,
     user: publicUser(req.user),
     signup: ALLOW_SIGNUP,
-    forgot: emailConfigured(),
+    // Reset links need a fixed PUBLIC_URL: building them from the Host header lets anyone send a victim a link to their own site.
+    forgot: emailConfigured() && !!PUBLIC_URL(),
     oidc: (({ enabled, show, name }) => ({ enabled: enabled && show, configured: enabled, name }))(oidcSettings()),
   });
 });
@@ -446,6 +448,7 @@ const resetRequests = rateLimiter({ windowMs: 60 * 60e3, max: 5 });
 // Always answers the same way, so it can't be used to find out which accounts or emails exist.
 authRouter.post('/auth/forgot', async (req, res) => {
   if (!emailConfigured()) fail(400, 'Email is not set up on this server. Ask an admin to reset your password.');
+  if (!PUBLIC_URL()) fail(400, 'Password reset emails need PUBLIC_URL to be set on the server. Ask an admin to reset your password.');
   const who = String(req.body.username || '').trim().toLowerCase().slice(0, 200);
   if (!who) fail(400, 'Enter your username or email');
   if (resetRequests.blocked(req.ip) || resetRequests.blocked(who)) tooMany();
@@ -457,7 +460,7 @@ authRouter.post('/auth/forgot', async (req, res) => {
     db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
     db.prepare('INSERT INTO password_resets (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(sha256(token), user.id, now(), new Date(Date.now() + RESET_MINUTES * 60e3).toISOString());
-    const base = (env('PUBLIC_URL') || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const base = PUBLIC_URL();
     // Don't wait on the mail server, and don't reveal failures to the requester.
     sendResetEmail(user, `${base}/#/reset/${token}`, RESET_MINUTES).catch((e) => console.error('Password reset email failed:', e.message));
   }
@@ -578,7 +581,8 @@ authRouter.get('/auth/oidc/callback', async (req, res) => {
     }
     if (!user) {
       // An admin linked this person ahead of time (Settings → Users → Link single sign-on).
-      const keys = [claims.sub, claims.preferred_username, email].filter((x) => typeof x === 'string' && x).map((x) => x.toLowerCase());
+      // Only trust the email claim when the provider says it is verified; anyone may be able to set an unverified one.
+      const keys = [claims.sub, claims.preferred_username, claims.email_verified === true ? email : null].filter((x) => typeof x === 'string' && x).map((x) => x.toLowerCase());
       user = db.prepare(`SELECT * FROM users WHERE oidc_sub IS NULL AND lower(oidc_link_hint) IN (${keys.map(() => '?').join(',')})`).get(...keys);
       if (user) link(user);
     }
