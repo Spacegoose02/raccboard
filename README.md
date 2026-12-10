@@ -5,6 +5,28 @@ Runs as a single Node process with a single SQLite file, so it is easy to back u
 
 > **About the name:** the app is called **Raccboard** (formerly Rackboard). Some technical identifiers deliberately still say `rackboard` so existing installs keep working: the GitHub repo, the Docker image `ghcr.io/spacegoose02/rackboard`, the database file `rackboard.db`, the Android package id `app.rackboard`, browser storage keys, and calendar event IDs.
 
+![The board view](docs/screenshots/board.png)
+
+| Card details | Timeline |
+| --- | --- |
+| ![A card with labels, dates, a checklist and comments](docs/screenshots/card.png) | ![The timeline view](docs/screenshots/timeline.png) |
+
+| Phone | Windows desktop notes |
+| --- | --- |
+| <img src="docs/screenshots/mobile.png" alt="The board on a phone" width="260"> | ![A card pinned to the desktop as a sticky note](docs/screenshots/desktop-note.png) |
+
+## Contents
+
+- [Features](#features)
+- [Quick start (development)](#quick-start-development)
+- [Production (without Docker)](#production-without-docker)
+- [Docker](#docker) and [Unraid](#unraid)
+- [Accounts and sign-in](#accounts-and-sign-in), including [single sign-on (OIDC)](#single-sign-on-oidc)
+- [Calendars](#calendars) and [Email](#email)
+- [Mobile](#mobile): PWA, Android APK and push notifications
+- [Windows desktop notes](#windows-desktop-notes)
+- [REST API](docs/API.md)
+
 ## Features
 
 - **Boards**: home screen with board tiles, create, rename, archive and restore. **Complete board** moves a board to a Completed section.
@@ -268,12 +290,18 @@ After that, the app asks for notification permission the next time you open it. 
 
 The API allows cross-origin requests so the app can reach it. `CORS_ORIGIN` (default `*`) narrows this down.
 
+## Windows desktop notes
+
+The `desktop/` folder is an Electron tray app that pins any card to your Windows desktop as a live sticky note. Edits on a note save to the card, and changes on the board show up on the note. Run it with `cd desktop && npm install && npm start`, or build an installer with `npm run dist`. See [desktop/README.md](desktop/README.md) for details.
+
 ## Project layout
 
 ```
 server/        Express 5 API + SQLite (better-sqlite3), versioned migrations in db.js
 client/        React 19 + Vite app (dnd-kit for drag and drop, react-markdown)
 android/       Capacitor Android project (APK)
+desktop/       Electron tray app for Windows desktop sticky notes
+docs/          REST API, Play Store guide, screenshots
 scripts/       smoke test, icon generator, APK build
 ```
 
