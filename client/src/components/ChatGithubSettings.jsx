@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { IS_NATIVE } from '../config.js';
 import { getSettings } from '../settings.js';
 import { canManage } from '../roles.js';
+import { confirmDialog } from '../dialog.js';
 
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 const origin = () => (IS_NATIVE ? (getSettings().serverUrl || '').replace(/\/+$/, '') : window.location.origin);
@@ -96,8 +97,8 @@ function Github({ boardId }) {
           {secret && <p className="secret-once">Secret (shown once): <code>{secret}</code></p>}
           <p className="muted small">Last event: {gh.last_event || 'none yet'} {gh.last_event_at ? `(${when(gh.last_event_at)})` : ''}</p>
           <div className="row">
-            <button className="btn" onClick={() => confirm('Make a new URL and secret? Update the webhook in GitHub afterwards.') && turnOn(true)}>New URL and secret</button>
-            <button className="btn danger" onClick={() => confirm('Turn off GitHub for this board?') && act(() => api.del(`/boards/${boardId}/github`))}>Turn off</button>
+            <button className="btn" onClick={async () => (await confirmDialog('Make a new URL and secret? Update the webhook in GitHub afterwards.')) && turnOn(true)}>New URL and secret</button>
+            <button className="btn danger" onClick={async () => (await confirmDialog('Turn off GitHub for this board?')) && act(() => api.del(`/boards/${boardId}/github`))}>Turn off</button>
           </div>
         </>
       )}

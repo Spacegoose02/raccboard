@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useDismiss } from './ui.jsx';
 import { refreshAuth } from '../auth.js';
+import { confirmDialog } from '../dialog.js';
 
 // Admin: the single sign-on (OIDC) provider, e.g. TinyAuth, Authelia, Authentik, Keycloak or Google.
 export default function SignInSettings() {
@@ -14,7 +15,7 @@ export default function SignInSettings() {
 
   const saved = (next) => { setS(next); setEditing(false); refreshAuth(); };
   const remove = async () => {
-    if (!window.confirm(`Remove ${s.name}? People who signed in with it will need a password to sign in.`)) return;
+    if (!(await confirmDialog(`Remove ${s.name}? People who signed in with it will need a password to sign in.`))) return;
     try { saved(await api.del('/auth/oidc/settings')); } catch (e) { setMsg(e.message); }
   };
 

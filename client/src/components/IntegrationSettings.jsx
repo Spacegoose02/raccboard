@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { canManage } from '../roles.js';
 import ChatGithubSettings from './ChatGithubSettings.jsx';
+import { confirmDialog } from '../dialog.js';
 
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 
@@ -31,7 +32,7 @@ function Tokens() {
     try { setFresh(await api.post('/tokens', { name })); setName(''); load(); } catch (err) { setMsg(err.message); }
   };
   const revoke = async (t) => {
-    if (!window.confirm(`Revoke "${t.name}"? Anything using it stops working.`)) return;
+    if (!(await confirmDialog(`Revoke "${t.name}"? Anything using it stops working.`))) return;
     await api.del(`/tokens/${t.id}`);
     load();
   };

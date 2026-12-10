@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { navigate } from '../router.js';
 import { addDays, daysBetween, ymd } from '../dates.js';
+import { notifyError } from '../dialog.js';
 
 const TYPE_ICON = { card: '', checklist: '☑ ', item: '• ', list: '▤ ' };
 const PATCH_PATH = { card: 'cards', checklist: 'checklists', item: 'items', list: 'lists' };
@@ -63,7 +64,7 @@ export default function CalendarView({ boardId, keep = () => true, canEdit = tru
     try {
       await api.patch(`/${PATCH_PATH[e.type]}/${e.id}`, body);
     } catch (err) {
-      alert(`Could not move "${e.title}": ${err.message}`);
+      notifyError(`Could not move "${e.title}": ${err.message}`);
     }
     load();
     onChanged?.();

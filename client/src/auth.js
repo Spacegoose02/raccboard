@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { api } from './api.js';
 import { stopPush } from './push.js';
 import { getSettings, updateSettings } from './settings.js';
+import { confirmDialog } from './dialog.js';
 
 // Shared sign-in state: { loading, setupRequired, user, signup, oidc, users }
 let state = { loading: true, setupRequired: false, user: null, signup: false, forgot: false, oidc: { enabled: false }, users: [], error: '' };
@@ -45,7 +46,7 @@ export const resetPassword = async (token, password) => accept(await api.post('/
 
 export async function signOut() {
   const n = pendingCount();
-  if (n && !confirm(`${n} change${n === 1 ? '' : 's'} made offline ${n === 1 ? 'has' : 'have'} not synced yet and will be lost. Sign out anyway?`)) return;
+  if (n && !(await confirmDialog(`${n} change${n === 1 ? '' : 's'} made offline ${n === 1 ? 'has' : 'have'} not synced yet and will be lost. Sign out anyway?`))) return;
   await stopPush();
   try { await api.post('/auth/logout'); } catch { /* already gone */ }
   updateSettings({ authToken: '' });

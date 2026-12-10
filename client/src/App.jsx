@@ -5,6 +5,7 @@ import { updateSettings, useSettings } from './settings.js';
 import { pendingCount } from './offline.js';
 import { CommandPalette } from './components/CommandPalette.jsx';
 import { UndoToast } from './components/UndoToast.jsx';
+import { DialogHost } from './components/Dialog.jsx';
 import { NotificationBell } from './components/Notifications.jsx';
 import { refreshAuth, signOut, useAuth } from './auth.js';
 import Home from './components/Home.jsx';
@@ -133,6 +134,7 @@ export default function App() {
       <main className="main">{content}</main>
       {auth.user && <CommandPalette />}
       <UndoToast />
+      <DialogHost />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { undo } from '../undo.js';
 
-const VERB = { did: '', undid: 'Undone: ', redid: 'Redone: ', error: '' };
+const VERB = { did: '', undid: 'Undone: ', redid: 'Redone: ', error: '', info: '' };
 
 export function UndoToast() {
   const [toast, setToast] = useState(null);

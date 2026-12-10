@@ -128,3 +128,38 @@ test('Background button opens the background picker on screen', async ({ page })
   await pop.getByRole('button', { name: 'ocean gradient' }).click();
   await expect(page.locator('.board.has-bg')).toBeVisible();
 });
+
+test('WIP limit uses the in-app dialog: Esc cancels, a bad value is refused, a good one is saved', async ({ page }) => {
+  let browserDialogs = 0;
+  page.on('dialog', (d) => { browserDialogs += 1; d.dismiss(); });
+  await signIn(page);
+  await page.getByText('Create new board', { exact: false }).first().click();
+  await page.getByPlaceholder('Board name').fill('Dialog board');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/b\//);
+  await page.getByText('+ Add another list').click().catch(() => {});
+  await page.getByPlaceholder('Enter list name…').fill('Doing');
+  await page.keyboard.press('Enter');
+
+  const count = page.locator('.list-count').first();
+  const dialog = page.locator('.dialog');
+  await count.click();
+  await expect(dialog).toContainText('WIP limit');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await count.click();
+  await dialog.locator('input').fill('abc');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.undo-toast.error')).toContainText('whole number');
+
+  await count.click();
+  await dialog.locator('input').fill('3');
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  const boardId = page.url().split('#/b/')[1].split(/[/?]/)[0];
+  await expect.poll(async () => {
+    const data = await (await page.request.get(`/api/boards/${boardId}`)).json();
+    return data.lists.find((l) => l.name === 'Doing')?.wip_limit;
+  }).toBe(3);
+  expect(browserDialogs).toBe(0);
+});

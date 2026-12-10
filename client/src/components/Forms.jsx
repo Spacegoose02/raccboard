@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { APP_NAME } from '../config.js';
+import { confirmDialog } from '../dialog.js';
 
 const TYPES = [
   ['text', 'Short answer'], ['textarea', 'Paragraph'], ['email', 'Email'], ['number', 'Number'],
@@ -46,8 +47,8 @@ export function FormsSection({ boardId, lists, labels = [], origin, copy }) {
             {f.enabled && <a className="btn" href={url(f)} target="_blank" rel="noreferrer">Open</a>}
             <button className="btn" onClick={() => setEditing(f)}>Edit</button>
             <button className="btn" onClick={() => act(() => api.patch(`/forms/${f.id}`, { enabled: !f.enabled }))}>{f.enabled ? 'Close' : 'Reopen'}</button>
-            <button className="btn" onClick={() => confirm('Make a new link? The old one stops working.') && act(() => api.patch(`/forms/${f.id}`, { rotate: true }))}>New link</button>
-            <button className="btn danger" onClick={() => confirm(`Delete the form "${f.title}"? Cards it already made stay.`) && act(() => api.del(`/forms/${f.id}`))}>Delete</button>
+            <button className="btn" onClick={async () => (await confirmDialog('Make a new link? The old one stops working.')) && act(() => api.patch(`/forms/${f.id}`, { rotate: true }))}>New link</button>
+            <button className="btn danger" onClick={async () => (await confirmDialog(`Delete the form "${f.title}"? Cards it already made stay.`)) && act(() => api.del(`/forms/${f.id}`))}>Delete</button>
           </div>
         </div>
       ))}

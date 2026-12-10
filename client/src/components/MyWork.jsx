@@ -4,6 +4,7 @@ import { navigate } from '../router.js';
 import { dueStatus, formatDate, ymd, addDays } from '../dates.js';
 import { CompleteCircle } from './ui.jsx';
 import { PriorityBadge } from './Planning.jsx';
+import { notifyError } from '../dialog.js';
 
 // Everything assigned to me on every board, grouped by when it's due.
 export default function MyWork() {
@@ -16,7 +17,7 @@ export default function MyWork() {
   useEffect(() => { load(); }, [showDone]);
   const toggle = async (c) => {
     setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, completed: c.completed ? 0 : 1 } : x)));
-    try { await api.patch(`/cards/${c.id}`, { completed: !c.completed }); } catch (e) { alert(e.message); }
+    try { await api.patch(`/cards/${c.id}`, { completed: !c.completed }); } catch (e) { notifyError(e.message); }
     load();
   };
   const groups = useMemo(() => {

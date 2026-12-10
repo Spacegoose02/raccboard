@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiUrl } from '../api.js';
 import { BACKGROUNDS } from '../config.js';
+import { notifyError } from '../dialog.js';
 
 // Closes when clicking outside or pressing Escape.
 export function useDismiss(open, onClose) {
@@ -130,7 +131,7 @@ export function Composer({ placeholder, buttonLabel, onAdd, openLabel, className
     const v = text.trim();
     if (!v) return;
     // Clear only once it is saved, so a failed add (offline, server error) keeps what was typed.
-    try { await onAdd(v); } catch (e) { alert(e.message); return; }
+    try { await onAdd(v); } catch (e) { notifyError(e.message); return; }
     setText((t) => (t.trim() === v ? '' : t));
     if (!keepOpen) setOpen(false);
   };
