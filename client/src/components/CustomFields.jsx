@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { formatDate } from '../dates.js';
+import { confirmDialog } from '../dialog.js';
 
 export const FIELD_TYPES = [
   { id: 'text', label: 'Text' }, { id: 'number', label: 'Number' }, { id: 'date', label: 'Date' },
@@ -68,7 +69,7 @@ export function CardFields({ card, fields, run, readOnly }) {
   const [adding, setAdding] = useState(false);
   if (!fields.length && readOnly) return null;
   const save = (f) => (v) => run(() => api.put(`/cards/${card.id}/fields/${f.id}`, { value: v }));
-  const removeField = (f) => confirm(`Remove the field "${f.name}" from every card on this board?`) && run(() => api.del(`/fields/${f.id}`));
+  const removeField = async (f) => (await confirmDialog(`Remove the field "${f.name}" from every card on this board?`)) && run(() => api.del(`/fields/${f.id}`));
   const toggleShow = (f) => run(() => api.patch(`/fields/${f.id}`, { show_on_card: !f.show_on_card }));
   return (
     <section className="section custom-fields">

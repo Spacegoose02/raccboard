@@ -44,6 +44,7 @@ const viewKey = (boardId) => `rackboard.view.${boardId}`;
 const savedView = (boardId) => { try { return localStorage.getItem(viewKey(boardId)) || 'board'; } catch { return 'board'; } };
 import { useAuth } from '../auth.js';
 import { canEdit as roleCanEdit, canManage, roleBadge } from '../roles.js';
+import { confirmDialog, notify, notifyError, promptDialog } from '../dialog.js';
 
 const LIST = 'list:';
 const CARD = 'card:';
@@ -123,9 +124,9 @@ export default function Board({ boardId, cardId }) {
   const importCsv = () => pickCsv(async (text) => {
     try {
       const r = await api.post(`/boards/${boardId}/import/csv`, { csv: text });
-      alert(`Imported ${r.cards} card${r.cards === 1 ? '' : 's'}${r.lists ? `, ${r.lists} new list${r.lists === 1 ? '' : 's'}` : ''}${r.skipped ? ` (${r.skipped} rows without a title skipped)` : ''}.`);
+      notify(`Imported ${r.cards} card${r.cards === 1 ? '' : 's'}${r.lists ? `, ${r.lists} new list${r.lists === 1 ? '' : 's'}` : ''}${r.skipped ? ` (${r.skipped} rows without a title skipped)` : ''}.`);
       load();
-    } catch (e) { alert(e.message); }
+    } catch (e) { notifyError(e.message); }
   });
   // Ctrl+Z only undoes things done on this board.
   useEffect(() => { clearUndo(); }, [boardId]);
@@ -270,7 +271,7 @@ export default function Board({ boardId, cardId }) {
       if (!over || over.id === a.id || !isList(over.id)) return;
       const next = arrayMove(listOrder, listOrder.indexOf(drag.id), listOrder.indexOf(raw(over.id)));
       setListOrder(next);
-      try { await api.put(`/boards/${boardId}/lists/order`, { ids: next }); } catch (e) { alert(`Could not move list: ${e.message}`); load(); }
+      try { await api.put(`/boards/${boardId}/lists/order`, { ids: next }); } catch (e) { notifyError(`Could not move list: ${e.message}`); load(); }
       return;
     }
     const c = { ...colsRef.current };
@@ -285,7 +286,7 @@ export default function Board({ boardId, cardId }) {
     const mirrorId = cardsById[drag.id]?.mirror_id;
     if (mirrorId) {
       // A mirrored card only moves on this board; its home board keeps its own place.
-      try { await api.post(`/mirrors/${mirrorId}/move`, { list_id: list, index }); } catch (e) { alert(`Could not move card: ${e.message}`); }
+      try { await api.post(`/mirrors/${mirrorId}/move`, { list_id: list, index }); } catch (e) { notifyError(`Could not move card: ${e.message}`); }
       load();
       return;
     }
@@ -300,7 +301,7 @@ export default function Board({ boardId, cardId }) {
         redo: () => api.post(`/cards/${drag.id}/move`, { list_id: list, index }).then(load),
       });
     } catch (e) {
-      alert(`Could not move card: ${e.message}`);
+      notifyError(`Could not move card: ${e.message}`);
       load();
     }
   };
@@ -332,16 +333,16 @@ export default function Board({ boardId, cardId }) {
         },
         redo: async () => { next = (await api.patch(`/cards/${card.id}`, { completed: !card.completed }))?.next_card_id; load(); },
       });
-    } catch (e) { patchCardLocal(card.id, { completed: card.completed }); alert(e.message); }
+    } catch (e) { patchCardLocal(card.id, { completed: card.completed }); notifyError(e.message); }
   };
   // Run an edit; on failure say so and reload, instead of failing silently.
   const attempt = async (fn) => {
-    try { await fn(); } catch (e) { alert(e.message); }
+    try { await fn(); } catch (e) { notifyError(e.message); }
     load();
   };
   const updateList = (id, patch) => attempt(() => api.patch(`/lists/${id}`, patch));
   const archiveCards = async (list) => {
-    if (!confirm(`Archive all cards in "${list.name}"? You can restore them from Archived items.`)) return;
+    if (!(await confirmDialog(`Archive all cards in "${list.name}"? You can restore them from Archived items.`))) return;
     await attempt(() => api.post(`/lists/${list.id}/archive-cards`));
   };
   // Adds throw on failure so the composer keeps what was typed.
@@ -357,7 +358,7 @@ export default function Board({ boardId, cardId }) {
   const renameBoard = (name) => attempt(() => api.patch(`/boards/${boardId}`, { name }));
   const toggleLayout = () => attempt(() => api.patch(`/boards/${boardId}`, { layout: board.layout === 'simple' ? null : 'simple' }));
   const archiveCard = async (card) => {
-    try { await api.patch(`/cards/${card.id}`, { archived: true }); } catch (e) { alert(e.message); load(); return; }
+    try { await api.patch(`/cards/${card.id}`, { archived: true }); } catch (e) { notifyError(e.message); load(); return; }
     load();
     pushUndo({
       label: `Archived "${card.title}"`,
@@ -380,7 +381,7 @@ export default function Board({ boardId, cardId }) {
   const toggleMemberFilter = (id) => toggleIn('members', id);
   const templates = data.cards.filter((c) => c.is_template);
   const addFromTemplate = async (listId, tpl) => {
-    try { await api.post(`/cards/${tpl.id}/copy`, { list_id: listId }); } catch (e) { alert(e.message); }
+    try { await api.post(`/cards/${tpl.id}/copy`, { list_id: listId }); } catch (e) { notifyError(e.message); }
     load();
   };
   // Dragging is off for viewers, and while filtering (hidden cards would make positions ambiguous).
@@ -646,12 +647,12 @@ function ListColumn({ list, cardIds, ctx, onUpdate, onAddCard, onArchiveCards })
           className={`list-count${list.wip_limit && cardIds.length > list.wip_limit ? ' over-wip' : ''}`}
           title={ctx.canEdit ? 'Click to set a WIP limit' : list.wip_limit ? `WIP limit ${list.wip_limit}` : undefined}
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => {
+          onClick={async () => {
             if (!ctx.canEdit) return;
-            const v = window.prompt('WIP limit for this list (blank for none)', list.wip_limit || '');
+            const v = (await promptDialog('WIP limit for this list (blank for none)', list.wip_limit || ''));
             if (v === null) return;
             const n = Number(v.trim());
-            if (v.trim() && !(Number.isInteger(n) && n > 0 && n <= 999)) { alert('Enter a whole number from 1 to 999, or leave it blank for no limit.'); return; }
+            if (v.trim() && !(Number.isInteger(n) && n > 0 && n <= 999)) { notifyError('Enter a whole number from 1 to 999, or leave it blank for no limit.'); return; }
             onUpdate(list.id, { wip_limit: v.trim() ? n : null });
           }}
         >{list.wip_limit ? `${cardIds.length}/${list.wip_limit}` : cardIds.length}</span>
@@ -710,7 +711,7 @@ function SimpleListColumn({ list, cardIds, ctx, onUpdate, onAddCard, onArchiveCa
       {ctx.canEdit && (
         <div className="simple-add">
           {adding
-            ? <BoxEditor initial="" onSave={async (t) => { if (t) { try { await ctx.addBox(list.id, t); } catch (e) { alert(e.message); return false; } } setAdding(false); }}
+            ? <BoxEditor initial="" onSave={async (t) => { if (t) { try { await ctx.addBox(list.id, t); } catch (e) { notifyError(e.message); return false; } } setAdding(false); }}
                 onCancel={() => setAdding(false)} />
             : <button className="btn simple-add-btn" onClick={() => setAdding(true)}>+Add a card</button>}
         </div>
@@ -789,7 +790,7 @@ function SimpleBox({ card, ctx, overlay }) {
       </div>
       {ctx.canEdit && !overlay && <Menu label="⋮" items={[
         { label: 'Edit text', onClick: () => setEditing(true) },
-        card.image_ids?.length > 0 && { label: 'Remove pictures', onClick: () => confirm('Remove all pictures from this box?') && ctx.removePictures(card) },
+        card.image_ids?.length > 0 && { label: 'Remove pictures', onClick: async () => (await confirmDialog('Remove all pictures from this box?')) && ctx.removePictures(card) },
         { label: 'Delete', danger: true, onClick: () => ctx.archiveCard(card) },
       ]} />}
     </div>
@@ -903,7 +904,7 @@ function ArchivedDrawer({ boardId, onClose, onChanged }) {
               <div key={l.id} className="drawer-row">
                 <span>{l.name}</span>
                 <button className="btn" onClick={() => act(() => api.patch(`/lists/${l.id}`, { archived: false }))}>Restore</button>
-                <button className="btn danger" onClick={() => confirm(`Delete list "${l.name}" and its cards?`) && act(() => api.del(`/lists/${l.id}`))}>Delete</button>
+                <button className="btn danger" onClick={async () => (await confirmDialog(`Delete list "${l.name}" and its cards?`)) && act(() => api.del(`/lists/${l.id}`))}>Delete</button>
               </div>
             ))}
             <h4>Cards</h4>
@@ -912,7 +913,7 @@ function ArchivedDrawer({ boardId, onClose, onChanged }) {
               <div key={c.id} className="drawer-row">
                 <span>{c.title} <span className="muted">in {c.list_name}</span></span>
                 <button className="btn" onClick={() => act(() => api.patch(`/cards/${c.id}`, { archived: false }))}>Restore</button>
-                <button className="btn danger" onClick={() => confirm(`Delete card "${c.title}"?`) && act(() => api.del(`/cards/${c.id}`))}>Delete</button>
+                <button className="btn danger" onClick={async () => (await confirmDialog(`Delete card "${c.title}"?`)) && act(() => api.del(`/cards/${c.id}`))}>Delete</button>
               </div>
             ))}
           </>
@@ -959,7 +960,7 @@ function Swimlanes({ by, data, listOrder, cols, shows, ctx, sensors, reload }) {
       }
       for (const c of calls) await api[c.method](c.path, c.body);
     } catch (e) {
-      alert(`Could not move card: ${e.message}`);
+      notifyError(`Could not move card: ${e.message}`);
     }
     setBusy(false);
     reload();

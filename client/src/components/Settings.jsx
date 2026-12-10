@@ -14,6 +14,7 @@ import SignInSettings from './SignInSettings.jsx';
 import BackupSettings from './BackupSettings.jsx';
 import IntegrationSettings from './IntegrationSettings.jsx';
 import { canManage } from '../roles.js';
+import { confirmDialog, notifyError, promptDialog } from '../dialog.js';
 
 // Every setting lives on this one page, grouped into sections.
 const SECTIONS = [
@@ -176,7 +177,7 @@ function SsoLink({ user }) {
   if (!oidc?.configured && !user.oidc) return null;
   const name = oidc?.name || 'single sign-on';
   const unlink = async () => {
-    if (!confirm(`Unlink ${name}? You'll sign in with your username and password.`)) return;
+    if (!(await confirmDialog(`Unlink ${name}? You'll sign in with your username and password.`))) return;
     try { setCurrentUser(await api.del('/auth/me/oidc')); setMsg('Unlinked ✓'); } catch (e) { setMsg(e.message); }
   };
   return (
@@ -229,17 +230,17 @@ function UsersSettings() {
             </div>
             {u.id !== me.id && (
               <Menu items={[
-                !u.oidc && { label: u.oidc_pending ? 'Change single sign-on link' : 'Link single sign-on account', onClick: () => {
-                  const v = prompt(`Their ${ssoName} username or email. It links the first time they sign in with ${ssoName}.`, u.oidc_pending || '');
+                !u.oidc && { label: u.oidc_pending ? 'Change single sign-on link' : 'Link single sign-on account', onClick: async () => {
+                  const v = (await promptDialog(`Their ${ssoName} username or email. It links the first time they sign in with ${ssoName}.`, u.oidc_pending || ''));
                   if (v !== null) act(() => api.patch(`/users/${u.id}`, { oidc_link: v }), v.trim() ? `${u.display_name} will be linked on their next ${ssoName} sign-in ✓` : 'Link cancelled ✓');
                 } },
-                (u.oidc || u.oidc_pending) && { label: 'Unlink single sign-on', onClick: () => confirm(`Unlink ${u.display_name} from ${ssoName}?${u.has_password ? '' : ' They have no password, so reset it so they can still sign in.'}`) && act(() => api.patch(`/users/${u.id}`, { oidc_unlink: true, oidc_link: '' }), 'Unlinked ✓') },
+                (u.oidc || u.oidc_pending) && { label: 'Unlink single sign-on', onClick: async () => (await confirmDialog(`Unlink ${u.display_name} from ${ssoName}?${u.has_password ? '' : ' They have no password, so reset it so they can still sign in.'}`)) && act(() => api.patch(`/users/${u.id}`, { oidc_unlink: true, oidc_link: '' }), 'Unlinked ✓') },
                 u.role !== 'admin' && { label: 'Make admin', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'admin' })) },
                 u.role !== 'user' && { label: 'Make regular user', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'user' })) },
                 u.role !== 'guest' && { label: 'Make guest (only boards shared with them)', onClick: () => act(() => api.patch(`/users/${u.id}`, { role: 'guest' })) },
                 { label: 'Change username', onClick: () => setRenameFor(u) },
                 { label: 'Reset password', onClick: () => setResetFor(u) },
-                { label: 'Delete user', danger: true, onClick: () => confirm(`Delete ${u.display_name}? Their comments stay, unlinked from the account.`) && act(() => api.del(`/users/${u.id}`)) },
+                { label: 'Delete user', danger: true, onClick: async () => (await confirmDialog(`Delete ${u.display_name}? Their comments stay, unlinked from the account.`)) && act(() => api.del(`/users/${u.id}`)) },
               ]} />
             )}
           </div>
@@ -334,7 +335,7 @@ function BoardSettings({ initialBoardId }) {
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
   const act = async (fn) => {
-    try { await fn(); } catch (e) { alert(e.message); }
+    try { await fn(); } catch (e) { notifyError(e.message); }
     loadBoards();
     loadDetail();
   };
@@ -365,7 +366,7 @@ function BoardSettings({ initialBoardId }) {
             {detail.labels.map((l) => (
               <LabelRow key={l.id} label={l}
                 onSave={(patch) => act(() => api.patch(`/labels/${l.id}`, patch))}
-                onDelete={() => confirm(`Delete label "${l.name}" from every card on this board?`) && act(() => api.del(`/labels/${l.id}`))} />
+                onDelete={async () => (await confirmDialog(`Delete label "${l.name}" from every card on this board?`)) && act(() => api.del(`/labels/${l.id}`))} />
             ))}
             <NewLabel onAdd={(name, color) => act(() => api.post(`/boards/${board.id}/labels`, { name, color }))} />
           </div>
@@ -379,8 +380,8 @@ function BoardSettings({ initialBoardId }) {
             <button className="btn" onClick={() => act(() => api.patch(`/boards/${board.id}`, { archived: !board.archived }))}>
               {board.archived ? 'Restore board' : 'Archive board'}
             </button>
-            <button className="btn danger" onClick={() => {
-              if (prompt(`Type the board name to delete it forever:\n${board.name}`) === board.name) {
+            <button className="btn danger" onClick={async () => {
+              if ((await promptDialog(`Type the board name to delete it forever:\n${board.name}`)) === board.name) {
                 act(async () => { await api.del(`/boards/${board.id}`); setSelected(''); });
               }
             }}>Delete forever</button>
@@ -467,8 +468,8 @@ function TeamsSettings() {
             <div className="row spread">
               <InlineTeamName team={t} editable={manage} onSave={(n) => act(() => api.patch(`/teams/${t.id}`, { name: n }))} />
               {manage
-                ? <button className="btn danger subtle" onClick={() => confirm(`Delete team "${t.name}"? Boards shared with it lose that access.`) && act(() => api.del(`/teams/${t.id}`))}>Delete team</button>
-                : <button className="btn subtle" onClick={() => confirm(`Leave "${t.name}"?`) && act(() => api.del(`/teams/${t.id}/members/${me.id}`))}>Leave</button>}
+                ? <button className="btn danger subtle" onClick={async () => (await confirmDialog(`Delete team "${t.name}"? Boards shared with it lose that access.`)) && act(() => api.del(`/teams/${t.id}`))}>Delete team</button>
+                : <button className="btn subtle" onClick={async () => (await confirmDialog(`Leave "${t.name}"?`)) && act(() => api.del(`/teams/${t.id}/members/${me.id}`))}>Leave</button>}
             </div>
             <div className="team-members">
               {t.members.map((m) => (

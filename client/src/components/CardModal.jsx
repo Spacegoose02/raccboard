@@ -15,6 +15,7 @@ import { CardMirrors } from './Mirrors.jsx';
 import { canComment, canEdit as roleCanEdit } from '../roles.js';
 import { Markdown } from './Markdown.jsx';
 import { LiveDoc } from './LiveDoc.jsx';
+import { confirmDialog, notifyError } from '../dialog.js';
 
 
 
@@ -27,8 +28,8 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
   // Unsaved text (description, comment) by section; closing asks before throwing it away.
   const drafts = useRef({});
   const setDraftDirty = useCallback((key, dirty) => { drafts.current[key] = dirty; }, []);
-  const requestClose = useCallback(() => {
-    if (Object.values(drafts.current).some(Boolean) && !confirm('You have unsaved text on this card. Close and discard it?')) return;
+  const requestClose = useCallback(async () => {
+    if (Object.values(drafts.current).some(Boolean) && !(await confirmDialog('You have unsaved text on this card. Close and discard it?'))) return;
     onClose();
   }, [onClose]);
 
@@ -55,7 +56,7 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
 
   // Run a mutation, then refresh the modal and the board behind it.
   const run = async (fn) => {
-    try { await fn(); } catch (e) { alert(e.message); }
+    try { await fn(); } catch (e) { notifyError(e.message); }
     await load();
     onChanged();
   };
@@ -94,8 +95,8 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
             { label: card.is_template ? '▣ Turn back into a normal card' : '▣ Make this a template', onClick: () => patchCard({ is_template: !card.is_template }) },
             { label: 'Archive card', onClick: async () => { await patchCard({ archived: true }); onClose(); } },
             { label: 'Delete card', danger: true, onClick: async () => {
-              if (!confirm(`Delete "${card.title}" permanently? This can't be undone. (Archive it instead if you might want it back.)`)) return;
-              try { await api.del(`/cards/${card.id}`); } catch (e) { alert(e.message); return; }
+              if (!(await confirmDialog(`Delete "${card.title}" permanently? This can't be undone. (Archive it instead if you might want it back.)`))) return;
+              try { await api.del(`/cards/${card.id}`); } catch (e) { notifyError(e.message); return; }
               onChanged(); onClose();
             } },
           ]} />}
@@ -244,7 +245,7 @@ export default function CardModal({ cardId, labels, people = [], lists = [], boa
                     {canEdit && a.mime?.startsWith('image/') && card.cover !== `image:${a.id}` && (
                       <button className="btn subtle" onClick={() => patchCard({ cover: `image:${a.id}` })}>Make cover</button>
                     )}
-                    {canEdit && <button className="btn danger subtle" onClick={() => confirm(`Delete ${a.filename}?`) && run(() => api.del(`/attachments/${a.id}`))}>Delete</button>}
+                    {canEdit && <button className="btn danger subtle" onClick={async () => (await confirmDialog(`Delete ${a.filename}?`)) && run(() => api.del(`/attachments/${a.id}`))}>Delete</button>}
                   </div>
                 ))}
               </section>
@@ -298,7 +299,7 @@ function LabelsPopover({ card, labels, run, onClose }) {
             <button className="btn primary" onClick={save}>{editing.id ? 'Save' : 'Create'}</button>
             <button className="btn" onClick={() => setEditing(null)}>Back</button>
           </div>
-          {editing.id && <button className="btn danger" onClick={() => { if (confirm(`Delete label "${editing.name}" from the whole board?`)) { run(() => api.del(`/labels/${editing.id}`)); setEditing(null); } }}>Delete</button>}
+          {editing.id && <button className="btn danger" onClick={async () => { if ((await confirmDialog(`Delete label "${editing.name}" from the whole board?`))) { run(() => api.del(`/labels/${editing.id}`)); setEditing(null); } }}>Delete</button>}
         </div>
       </Popover>
     );
@@ -389,7 +390,7 @@ function Checklist({ checklist, run, readOnly }) {
             ? <button className={`badge ${listDue}`} onClick={() => editDate('list')} title="Checklist due date">🕑 Due {formatDate(checklist.due_date)}</button>
             : !readOnly && <button className="icon-btn" onClick={() => editDate('list')} title="Set checklist due date" aria-label="Set checklist due date">🕑</button>}
           {done > 0 && <button className="btn" onClick={() => setHideDone((h) => !h)}>{hideDone ? `Show checked items (${done})` : 'Hide checked items'}</button>}
-          {!readOnly && <button className="btn" onClick={() => confirm(`Delete checklist "${checklist.title}"?`) && run(() => api.del(`/checklists/${checklist.id}`))}>Delete</button>}
+          {!readOnly && <button className="btn" onClick={async () => (await confirmDialog(`Delete checklist "${checklist.title}"?`)) && run(() => api.del(`/checklists/${checklist.id}`))}>Delete</button>}
         </div>
       </div>
       {dateFor === 'list' && (
@@ -451,7 +452,7 @@ function CommentsAndActivity({ card, comments, activity, run, onDirty }) {
     if (!text.trim()) return;
     const body = text;
     // Keep the comment in the box if it couldn't be posted.
-    try { await api.post(`/cards/${card.id}/comments`, { body }); } catch (e) { alert(e.message); return; }
+    try { await api.post(`/cards/${card.id}/comments`, { body }); } catch (e) { notifyError(e.message); return; }
     setText('');
     setFocused(false);
     run(async () => {});
@@ -497,7 +498,7 @@ function CommentsAndActivity({ card, comments, activity, run, onDirty }) {
                 <>
                   <div><b>{name}</b> <span className="muted">{timeAgo(f.created_at)}</span></div>
                   <div className="comment-body"><Markdown>{f.body}</Markdown></div>
-                  {canDelete && <button className="link-btn small" onClick={() => confirm('Delete this comment?') && run(() => api.del(`/comments/${f.id}`))}>Delete</button>}
+                  {canDelete && <button className="link-btn small" onClick={async () => (await confirmDialog('Delete this comment?')) && run(() => api.del(`/comments/${f.id}`))}>Delete</button>}
                 </>
               ) : (
                 <>
@@ -556,7 +557,7 @@ function CopyCard({ card, lists, onClose, onCopied }) {
   const [busy, setBusy] = useState(false);
   const copy = async () => {
     setBusy(true);
-    try { await api.post(`/cards/${card.id}/copy`, { title, list_id: listId, keep }); onCopied(); } catch (e) { alert(e.message); } finally { setBusy(false); }
+    try { await api.post(`/cards/${card.id}/copy`, { title, list_id: listId, keep }); onCopied(); } catch (e) { notifyError(e.message); } finally { setBusy(false); }
   };
   return (
     <Popover title="Copy card" onClose={onClose} className="copy-pop">

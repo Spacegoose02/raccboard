@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { describeSchedule } from '../automations.js';
+import { notify } from '../dialog.js';
 
 // Butler-style rules: "when <trigger> [in list] [if conditions], <action>".
 const TRIGGERS = {
@@ -106,7 +107,7 @@ export default function Automations({ boardId, lists, labels, people = [], canEd
             {canEdit && <>
               {SCHEDULED.includes(r.trigger) && (
                 <button className="btn" title="Run this rule now"
-                  onClick={() => act(async () => { const x = await api.post(`/automations/${r.id}/run`); alert(`Changed ${x.changed} card${x.changed === 1 ? '' : 's'}.`); })}>Run now</button>
+                  onClick={() => act(async () => { const x = await api.post(`/automations/${r.id}/run`); notify(`Changed ${x.changed} card${x.changed === 1 ? '' : 's'}.`); })}>Run now</button>
               )}
               <label className="check-row"><input type="checkbox" checked={!!r.enabled} onChange={() => act(() => api.patch(`/automations/${r.id}`, { enabled: !r.enabled }))} /> On</label>
               <button className="icon-btn" title="Delete rule" aria-label="Delete rule" onClick={() => act(() => api.del(`/automations/${r.id}`))}>🗑</button>

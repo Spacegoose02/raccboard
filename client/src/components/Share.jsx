@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.js';
 import { Avatar } from './Avatar.jsx';
 import { BOARD_ROLES, canManage } from '../roles.js';
+import { confirmDialog } from '../dialog.js';
 
 const ROLES = BOARD_ROLES;
 
@@ -88,7 +89,7 @@ export function SharePanel({ boardId, onChanged }) {
             ) : <span className="muted small">{ROLES.find((r) => r.id === s.role)?.label}</span>}
             {(isOwner || s.user_id === me.id) && (
               <button className="icon-btn" title={s.user_id === me.id ? 'Leave board' : 'Remove access'} aria-label="Remove access"
-                onClick={() => confirm(s.user_id === me.id ? 'Leave this board?' : `Remove ${s.team_name || s.display_name}'s access?`)
+                onClick={async () => (await confirmDialog(s.user_id === me.id ? 'Leave this board?' : `Remove ${s.team_name || s.display_name}'s access?`))
                   && act(() => api.del(`/boards/${boardId}/shares/${s.id}`))}>✕</button>
             )}
           </div>

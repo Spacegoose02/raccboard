@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { navigate } from '../router.js';
 import { formatDate, timeAgo } from '../dates.js';
 import { Composer } from './ui.jsx';
+import { notifyError } from '../dialog.js';
 
 export const PRIORITIES = [
   { id: 0, name: 'No priority', icon: '' },
@@ -136,7 +137,7 @@ export function TimeTracking({ card, entries = [], meId, run, readOnly }) {
   const clock = `${Math.floor(elapsed / 3600)}:${String(Math.floor(elapsed / 60) % 60).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
   const log = () => {
     const m = parseDuration(manual);
-    if (!m) { alert('Enter a time like 45m, 1h 30m or 1.5h'); return; }
+    if (!m) { notifyError('Enter a time like 45m, 1h 30m or 1.5h'); return; }
     setManual('');
     run(() => api.post(`/cards/${card.id}/time`, { minutes: m }));
   };

@@ -8,9 +8,10 @@ import { FormsSection } from './Forms.jsx';
 import { PRIORITIES } from './Planning.jsx';
 import { SprintSummary } from './AiPlanning.jsx';
 import { useAiEnabled } from '../ai.js';
+import { confirmDialog, notify, notifyError, promptDialog } from '../dialog.js';
 
 const origin = () => (IS_NATIVE ? (getSettings().serverUrl || '').replace(/\/+$/, '') : window.location.origin);
-const copy = (text) => navigator.clipboard?.writeText(text).then(() => alert('Copied.'), () => window.prompt('Copy this:', text));
+const copy = (text) => navigator.clipboard?.writeText(text).then(() => notify('Copied.'), async () => (await promptDialog('Copy this:', text)));
 
 function Drawer({ title, onClose, children }) {
   return (
@@ -31,7 +32,7 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
   const [end, setEnd] = useState('');
   const aiOn = useAiEnabled();
   const [summaryFor, setSummaryFor] = useState(null);
-  const act = async (fn) => { try { const r = await fn(); if (r?.rolled) alert(`${r.rolled} unfinished card${r.rolled === 1 ? '' : 's'} moved on.`); } catch (e) { alert(e.message); } onChanged(); };
+  const act = async (fn) => { try { const r = await fn(); if (r?.rolled) notify(`${r.rolled} unfinished card${r.rolled === 1 ? '' : 's'} moved on.`); } catch (e) { notifyError(e.message); } onChanged(); };
   const stats = (id) => {
     const cs = cards.filter((c) => c.sprint_id === id);
     return `${cs.filter((c) => c.completed).length}/${cs.length} done${cs.some((c) => c.estimate) ? ` · ${cs.reduce((s, c) => s + (c.estimate || 0), 0)} pts` : ''}`;
@@ -50,9 +51,9 @@ export function SprintsDrawer({ boardId, sprints, cards, canEdit, onClose, onCha
             s.status !== 'active' && { label: '▶ Start sprint', onClick: () => act(() => api.patch(`/sprints/${s.id}`, { status: 'active' })) },
             s.status === 'active' && { label: '■ Close sprint', onClick: () => act(() => api.patch(`/sprints/${s.id}`, { status: 'closed' })) },
             aiOn && { label: '✨ Summary', onClick: () => setSummaryFor(s) },
-            { label: 'Rename', onClick: () => { const n = window.prompt('Sprint name', s.name); if (n) act(() => api.patch(`/sprints/${s.id}`, { name: n })); } },
-            { label: 'Set end date', onClick: () => { const d = window.prompt('End date (YYYY-MM-DD)', s.end_date || ''); if (d !== null) act(() => api.patch(`/sprints/${s.id}`, { end_date: d || null })); } },
-            { label: 'Delete', danger: true, onClick: () => confirm(`Delete ${s.name}? Its cards go back to the backlog.`) && act(() => api.del(`/sprints/${s.id}`)) },
+            { label: 'Rename', onClick: async () => { const n = (await promptDialog('Sprint name', s.name)); if (n) act(() => api.patch(`/sprints/${s.id}`, { name: n })); } },
+            { label: 'Set end date', onClick: async () => { const d = (await promptDialog('End date (YYYY-MM-DD)', s.end_date || '')); if (d !== null) act(() => api.patch(`/sprints/${s.id}`, { end_date: d || null })); } },
+            { label: 'Delete', danger: true, onClick: async () => (await confirmDialog(`Delete ${s.name}? Its cards go back to the backlog.`)) && act(() => api.del(`/sprints/${s.id}`)) },
           ]} />}
         </div>
       ))}
@@ -78,7 +79,7 @@ export function BoardExtrasDrawer({ board, lists, labels = [], onClose, onChange
   const [b, setB] = useState(board);
   useEffect(() => setB(board), [board]);
   const [listId, setListId] = useState(board.inbound_list_id || '');
-  const run = async (fn) => { try { await fn(); } catch (e) { alert(e.message); } onChanged(); };
+  const run = async (fn) => { try { await fn(); } catch (e) { notifyError(e.message); } onChanged(); };
   const publicUrl = b.public_token && `${origin()}/#/p/${b.public_token}`;
   const inboundUrl = b.inbound_token && `${origin()}/api/inbound/${b.inbound_token}`;
   return (
@@ -139,10 +140,10 @@ export function SavedViews({ boardId, filter, setFilter, isFiltering, canEdit, e
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [boardId]);
   const save = async () => {
-    const name = window.prompt('Name this view');
+    const name = (await promptDialog('Name this view'));
     if (!name) return;
-    const shared = canEdit && confirm('Share this view with everyone on the board? (Cancel keeps it just for you.)');
-    try { await api.post(`/boards/${boardId}/views`, { name, filter, shared }); } catch (e) { alert(e.message); }
+    const shared = canEdit && (await confirmDialog('Share this view with everyone on the board? (Cancel keeps it just for you.)'));
+    try { await api.post(`/boards/${boardId}/views`, { name, filter, shared }); } catch (e) { notifyError(e.message); }
     load();
   };
   return (
@@ -150,7 +151,7 @@ export function SavedViews({ boardId, filter, setFilter, isFiltering, canEdit, e
       ...views.map((v) => ({ label: `${v.shared ? '👪' : '★'} ${v.name}`, onClick: () => setFilter({ ...empty, ...v.filter }) })),
       views.length === 0 && { label: 'No saved views yet', onClick: () => {} },
       isFiltering && { label: '+ Save current filters…', onClick: save },
-      ...views.map((v) => ({ label: `Delete "${v.name}"`, danger: true, onClick: () => confirm(`Delete view "${v.name}"?`) && api.del(`/views/${v.id}`).then(load, (e) => alert(e.message)) })),
+      ...views.map((v) => ({ label: `Delete "${v.name}"`, danger: true, onClick: async () => (await confirmDialog(`Delete view "${v.name}"?`)) && api.del(`/views/${v.id}`).then(load, (e) => notifyError(e.message)) })),
     ]} />
   );
 }
@@ -161,9 +162,9 @@ export function BulkBar({ boardId, selected, data, onDone, onClear }) {
   const [busy, setBusy] = useState(false);
   const n = selected.length;
   const go = async (action, value) => {
-    if (action === 'archive' && !confirm(`Archive ${n} card${n === 1 ? '' : 's'}?`)) return;
+    if (action === 'archive' && !(await confirmDialog(`Archive ${n} card${n === 1 ? '' : 's'}?`))) return;
     setBusy(true);
-    try { await api.post(`/boards/${boardId}/bulk`, { card_ids: selected, action, value }); onDone(action === 'archive'); } catch (e) { alert(e.message); }
+    try { await api.post(`/boards/${boardId}/bulk`, { card_ids: selected, action, value }); onDone(action === 'archive'); } catch (e) { notifyError(e.message); }
     setBusy(false);
   };
   const sprints = (data.sprints || []).filter((s) => s.status !== 'closed');
@@ -175,7 +176,7 @@ export function BulkBar({ boardId, selected, data, onDone, onClear }) {
       <Menu label="Member ▾" items={data.people.flatMap((p) => [{ label: `+ ${p.display_name}`, onClick: () => go('add_member', p.id) }, { label: `− ${p.display_name}`, onClick: () => go('remove_member', p.id) }])} />
       <Menu label="Priority ▾" items={PRIORITIES.map((p) => ({ label: `${p.icon} ${p.name}`, onClick: () => go('priority', p.id) }))} />
       {sprints.length > 0 && <Menu label="Sprint ▾" items={[{ label: 'Backlog', onClick: () => go('sprint', null) }, ...sprints.map((s) => ({ label: s.name, onClick: () => go('sprint', s.id) }))]} />}
-      <button className="btn" disabled={busy} onClick={() => { const d = window.prompt('Due date for all (YYYY-MM-DD, blank to clear)'); if (d !== null) go('due_date', d || null); }}>Due…</button>
+      <button className="btn" disabled={busy} onClick={async () => { const d = (await promptDialog('Due date for all (YYYY-MM-DD, blank to clear)')); if (d !== null) go('due_date', d || null); }}>Due…</button>
       <button className="btn" disabled={busy} onClick={() => go('complete')}>✓ Complete</button>
       <button className="btn" disabled={busy} onClick={() => go('incomplete')}>↺ Reopen</button>
       <button className="btn danger" disabled={busy} onClick={() => go('archive')}>🗃 Archive</button>

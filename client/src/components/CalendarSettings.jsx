@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { IS_NATIVE } from '../config.js';
 import { timeAgo } from '../dates.js';
+import { confirmDialog } from '../dialog.js';
 
 // "?google=..." on the settings URL after returning from Google.
 function googleResult() {
@@ -27,7 +28,7 @@ function FeedSettings() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* select instead */ }
   };
   const reset = async () => {
-    if (!confirm('Make a new link? Calendars subscribed with the old link will stop updating.')) return;
+    if (!(await confirmDialog('Make a new link? Calendars subscribed with the old link will stop updating.'))) return;
     setUrl((await api.post('/calendar/feed/reset')).url);
   };
   return (
@@ -84,8 +85,8 @@ function GoogleSettings() {
     setBusy(false);
   };
   const disconnect = async () => {
-    const remove = confirm('Also delete the events Raccboard added to your Google Calendar?\n\nOK = delete them, Cancel = keep them');
-    if (!confirm('Disconnect Google Calendar?')) return;
+    const remove = (await confirmDialog('Also delete the events Raccboard added to your Google Calendar?', { okLabel: 'Delete them', cancelLabel: 'Keep them', danger: true }));
+    if (!(await confirmDialog('Disconnect Google Calendar?'))) return;
     setSt(await api.del(`/google${remove ? '?remove_events=1' : ''}`));
     setMsg('Disconnected.');
   };

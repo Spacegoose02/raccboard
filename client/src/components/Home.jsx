@@ -6,6 +6,7 @@ import { ColorPicker, Menu, backgroundStyle, useDismiss } from './ui.jsx';
 import { canManage } from '../roles.js';
 import { getCurrentUser } from '../auth.js';
 import { groupBoards } from '../workspaces.js';
+import { confirmDialog, notify, notifyError, promptDialog } from '../dialog.js';
 
 export default function Home() {
   const [boards, setBoards] = useState(null);
@@ -15,9 +16,9 @@ export default function Home() {
 
   const load = useCallback(() => Promise.all([api.get('/boards'), api.get('/workspaces').catch(() => [])])
     .then(([b, w]) => { setBoards(b); setWorkspaces(w); }).catch((e) => setError(e.message)), []);
-  const wsAct = async (fn) => { try { await fn(); } catch (e) { alert(e.message); } load(); };
-  const newWorkspace = () => {
-    const name = prompt('Workspace name, e.g. Home, Work or Side projects');
+  const wsAct = async (fn) => { try { await fn(); } catch (e) { notifyError(e.message); } load(); };
+  const newWorkspace = async () => {
+    const name = (await promptDialog('Workspace name, e.g. Home, Work or Side projects'));
     if (name?.trim()) wsAct(() => api.post('/workspaces', { name }));
   };
   const fileBoard = (board, workspaceId) => wsAct(() => api.put(`/boards/${board.id}/workspace`, { workspace_id: workspaceId }));
@@ -25,12 +26,12 @@ export default function Home() {
 
   const update = async (id, patch) => { await api.patch(`/boards/${id}`, patch); load(); };
   const copyBoard = async (b) => {
-    const name = prompt('Name for the copy', `${b.name} (copy)`);
+    const name = (await promptDialog('Name for the copy', `${b.name} (copy)`));
     if (!name) return;
-    try { const c = await api.post(`/boards/${b.id}/copy`, { name }); navigate(`/b/${c.id}`); } catch (e) { alert(e.message); }
+    try { const c = await api.post(`/boards/${b.id}/copy`, { name }); navigate(`/b/${c.id}`); } catch (e) { notifyError(e.message); }
   };
   const remove = async (b) => {
-    if (!confirm(`Permanently delete "${b.name}" and everything in it?`)) return;
+    if (!(await confirmDialog(`Permanently delete "${b.name}" and everything in it?`))) return;
     await api.del(`/boards/${b.id}`);
     load();
   };
@@ -57,10 +58,10 @@ export default function Home() {
               <h2>{w.collapsed ? '▸' : '▾'} 📁 {w.name} <span className="muted small">({w.boards.length})</span></h2>
             </button>
             <Menu items={[
-              { label: 'Rename', onClick: () => { const n = prompt('Rename workspace', w.name); if (n?.trim()) wsAct(() => api.patch(`/workspaces/${w.id}`, { name: n })); } },
+              { label: 'Rename', onClick: async () => { const n = (await promptDialog('Rename workspace', w.name)); if (n?.trim()) wsAct(() => api.patch(`/workspaces/${w.id}`, { name: n })); } },
               i > 0 && { label: 'Move up', onClick: () => wsAct(() => api.patch(`/workspaces/${w.id}`, { index: i - 1 })) },
               i < groups.workspaces.length - 1 && { label: 'Move down', onClick: () => wsAct(() => api.patch(`/workspaces/${w.id}`, { index: i + 1 })) },
-              { label: 'Delete workspace', danger: true, onClick: () => confirm(`Delete the workspace "${w.name}"? Its boards stay; they move back to Your boards.`) && wsAct(() => api.del(`/workspaces/${w.id}`)) },
+              { label: 'Delete workspace', danger: true, onClick: async () => (await confirmDialog(`Delete the workspace "${w.name}"? Its boards stay; they move back to Your boards.`)) && wsAct(() => api.del(`/workspaces/${w.id}`)) },
             ].filter(Boolean)} />
           </div>
           {!w.collapsed && (
@@ -191,7 +192,7 @@ function NewBoardTile({ onCreated }) {
     try {
       const b = await api.post('/boards', { name, color, ...(template ? { template } : {}) });
       onCreated(b);
-    } catch (e) { alert(e.message); }
+    } catch (e) { notifyError(e.message); }
   };
   const chosen = templates.find((t) => t.id === template);
   if (!open) return <button className="tile new-tile" onClick={() => setOpen(true)}>+ Create new board</button>;
@@ -223,10 +224,10 @@ function ImportTile({ onImported }) {
     try {
       const json = JSON.parse(await file.text());
       const r = await api.post('/import/trello', json);
-      alert(`Imported ${r.lists} lists, ${r.cards} cards, ${r.checklists} checklists and ${r.comments} comments.`);
+      notify(`Imported ${r.lists} lists, ${r.cards} cards, ${r.checklists} checklists and ${r.comments} comments.`);
       onImported(r.board_id);
     } catch (e) {
-      alert(e instanceof SyntaxError ? 'That file is not valid JSON.' : e.message);
+      notifyError(e instanceof SyntaxError ? 'That file is not valid JSON.' : e.message);
     } finally { setBusy(false); }
   };
   return (
