@@ -8,6 +8,16 @@ export function normalizeServerUrl(input) {
   return url;
 }
 
+// Plain http is fine on a home network, but over the internet it exposes your password and session.
+export function insecureRemote(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'http:') return false;
+  const h = u.hostname;
+  return !(h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || /\.(local|lan|home\.arpa)$/.test(h));
+}
+
 // Checks that a Raccboard server answers at the URL before saving it.
 export async function testServer(url) {
   const ctrl = new AbortController();
@@ -36,7 +46,7 @@ export function ServerForm({ onSaved, buttonLabel = 'Connect' }) {
       await testServer(u);
       updateSettings({ serverUrl: u });
       setUrl(u);
-      setStatus('Connected ✓');
+      setStatus(insecureRemote(u) ? 'Connected, but this address uses plain http over the internet. Use https so your password and session are encrypted.' : 'Connected ✓');
       onSaved?.(u);
     } catch (e) {
       setStatus(`Could not reach ${u}: ${e.message}`);

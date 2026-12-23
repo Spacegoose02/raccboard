@@ -3,6 +3,7 @@ import express from 'express';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { db, uuid, now } from './db.js';
 import { assertBoard } from './access.js';
+import { assertPublicUrl } from './netguard.js';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -12,16 +13,22 @@ export const integrationsRouter = express.Router();
 /* ---------- Personal API tokens ---------- */
 // Only the hash is stored; the token itself is shown once when created.
 integrationsRouter.get('/tokens', (req, res) => {
-  res.json(db.prepare('SELECT id, name, hint, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id));
+  res.json(db.prepare('SELECT id, name, hint, scope, expires_at, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id));
 });
 
 integrationsRouter.post('/tokens', (req, res) => {
   if (req.apiToken) fail(403, 'API tokens cannot create more tokens');
   const name = String(req.body?.name || '').trim().slice(0, 80) || 'API token';
+  // scope: 'full' (default) or 'read' (GET only). expires_in_days: 1-3650, or blank for never.
+  const scope = req.body?.scope === 'read' ? 'read' : 'full';
+  const days = Number(req.body?.expires_in_days);
+  if (req.body?.expires_in_days != null && req.body.expires_in_days !== '' && !(Number.isInteger(days) && days >= 1 && days <= 3650)) fail(400, 'Expiry must be 1 to 3650 days, or blank for never');
+  const expires_at = Number.isInteger(days) && days >= 1 ? new Date(Date.now() + days * 864e5).toISOString() : null;
   const token = 'rb_' + randomBytes(24).toString('base64url');
   const id = sha256(token);
-  db.prepare('INSERT INTO api_tokens (id, user_id, name, hint, created_at) VALUES (?, ?, ?, ?, ?)').run(id, req.user.id, name, token.slice(-4), now());
-  res.status(201).json({ id, name, hint: token.slice(-4), token });
+  db.prepare('INSERT INTO api_tokens (id, user_id, name, hint, scope, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, req.user.id, name, token.slice(-4), scope, expires_at, now());
+  res.status(201).json({ id, name, hint: token.slice(-4), scope, expires_at, token });
 });
 
 integrationsRouter.delete('/tokens/:id', (req, res) => {
@@ -37,11 +44,10 @@ integrationsRouter.get('/boards/:id/webhooks', (req, res) => {
   res.json(db.prepare('SELECT * FROM webhooks WHERE board_id = ? ORDER BY created_at').all(req.params.id).map(publicHook));
 });
 
-integrationsRouter.post('/boards/:id/webhooks', (req, res) => {
+integrationsRouter.post('/boards/:id/webhooks', async (req, res) => {
   assertBoard(req.params.id, 'owner');
-  let url;
-  try { url = new URL(String(req.body?.url || '')); } catch { fail(400, 'Enter a valid URL'); }
-  if (!['http:', 'https:'].includes(url.protocol)) fail(400, 'Webhook URLs must be http or https');
+  // Refuses private, loopback and link-local targets (SSRF) unless ALLOW_PRIVATE_WEBHOOKS=true.
+  const url = await assertPublicUrl(req.body?.url || '');
   if (db.prepare('SELECT COUNT(*) AS n FROM webhooks WHERE board_id = ?').get(req.params.id).n >= 10) fail(400, 'A board can have at most 10 webhooks');
   const hook = { id: uuid(), board_id: req.params.id, url: url.href, secret: randomBytes(20).toString('hex'), created_by: req.user.id, created_at: now() };
   db.prepare('INSERT INTO webhooks (id, board_id, url, secret, created_by, created_at) VALUES (@id, @board_id, @url, @secret, @created_by, @created_at)').run(hook);
@@ -67,6 +73,8 @@ async function deliver(hook, payload) {
   const body = JSON.stringify(payload);
   let status;
   try {
+    // Checked again at send time: DNS can change after the webhook was saved.
+    await assertPublicUrl(hook.url);
     const r = await fetch(hook.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': 'Raccboard-Webhook', 'X-Raccboard-Event': payload.event,
@@ -75,7 +83,7 @@ async function deliver(hook, payload) {
     });
     status = String(r.status);
   } catch (e) {
-    status = e.name === 'TimeoutError' ? 'timeout' : 'error';
+    status = e.name === 'TimeoutError' ? 'timeout' : e.status === 400 ? 'blocked: private address' : 'error';
   }
   db.prepare('UPDATE webhooks SET last_status = ?, last_sent_at = ? WHERE id = ?').run(status, now(), hook.id);
   return status;

@@ -20,7 +20,7 @@ jobs:
       - run: npm run build
       - name: Start server
         run: |
-          DATA_DIR="$RUNNER_TEMP/data" PORT=3000 npm start > server.log 2>&1 &
+          DATA_DIR="$RUNNER_TEMP/data" PORT=3000 ALLOW_PRIVATE_WEBHOOKS=true npm start > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
       - run: npm run smoke
       - run: npm run smoke:features

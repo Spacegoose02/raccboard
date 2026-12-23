@@ -82,12 +82,19 @@ export function publicUser(u, viewer) {
 function loadUser(req, res, next) {
   const token = readToken(req);
   if (token?.startsWith('rb_')) {
-    // Personal API token (see server/integrations.js); never expires, revocable in Settings.
-    const row = db.prepare('SELECT t.id AS tid, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?').get(sha256(token));
-    if (row) {
-      req.user = row;
+    // Personal API token (see server/integrations.js): optional expiry and read-only scope, revocable in Settings.
+    const row = db.prepare('SELECT t.id AS tid, t.scope AS token_scope, t.expires_at AS token_expires, t.name AS token_name, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?').get(sha256(token));
+    if (row && (!row.token_expires || row.token_expires > now())) {
+      const { token_scope, token_expires: _e, token_name, ...user } = row;
+      req.user = user;
       req.apiToken = row.tid;
-      req.who = { name: row.display_name, id: row.id };
+      req.apiTokenScope = token_scope || 'full';
+      req.apiTokenName = token_name;
+      // A read-only token can't change anything, the account itself included. MCP is POST-only, but its
+      // tools go back through this check over loopback, so a read-only token still can't write through it.
+      if (req.apiTokenScope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.path !== '/mcp') fail(403, 'This API token is read-only');
+      // Activity and comments show which token (an AI agent, a script…) made the change.
+      req.who = { name: `${row.display_name} (via ${token_name})`, id: row.id };
       db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), row.tid);
     }
   } else if (token) {

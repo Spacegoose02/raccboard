@@ -17,6 +17,8 @@ import { chatRouter, githubPublicRouter } from './chat.js';
 import { datedEvents, toEvent, buildIcs } from './dates.js';
 import { calendarRouter, feedRouter, scheduleGoogleSync } from './calendar.js';
 import { emailRouter } from './email.js';
+import { mcpRouter } from './mcp.js';
+import { readFileSync } from 'node:fs';
 import { sameOriginWrites } from './security.js';
 import { notificationsRouter, notify, notifyMentions } from './notifications.js';
 import { pushRouter } from './push.js';
@@ -26,6 +28,8 @@ import { aiRouter } from './ai.js';
 import { realtimeRouter, broadcastWrites } from './realtime.js';
 import { featuresRouter, runAutomations, createBoardFrom, copyCard } from './features.js';
 import { proRouter, publicRouter } from './pro.js';
+
+const OPENAPI = readFileSync(new URL('./openapi.json', import.meta.url), 'utf8');
 
 export const api = express.Router();
 // The Android app is served from its own origin (http://localhost), so allow cross-origin calls.
@@ -46,6 +50,8 @@ api.use((req, res, next) => (req.path.startsWith('/github/') ? next() : (req.pat
 api.use(sameOriginWrites);
 
 api.get('/health', (_req, res) => res.json({ ok: true }));
+// Machine-readable API description for scripts and AI agents (no secrets in it, so it's public).
+api.get('/openapi.json', (_req, res) => res.type('application/json').send(OPENAPI));
 
 // Sign-in, profiles and user admin. Everything after requireUser needs a session.
 // The calendar feed is authenticated by its secret URL, not a session.
@@ -63,6 +69,7 @@ api.use(notificationsRouter);
 api.use(pushRouter);
 api.use(backupsRouter);
 api.use(integrationsRouter);
+api.use(mcpRouter);
 api.use(aiRouter);
 // After any successful change, push dates to connected Google calendars (debounced).
 api.use((req, res, next) => {

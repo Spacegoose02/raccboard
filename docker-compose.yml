@@ -17,6 +17,7 @@ services:
       # - ALLOW_SIGNUP=false
       # Behind a reverse proxy with HTTPS:
       # - TRUST_PROXY=true
+      # - ALLOW_PRIVATE_WEBHOOKS=true  # let webhooks reach your LAN (Home Assistant, n8n…)
       # - PUBLIC_URL=https://kanban.example.com
       # Single sign-on (Authentik, Authelia, Keycloak, Google…):
       # - OIDC_ISSUER=https://auth.example.com/application/o/rackboard/

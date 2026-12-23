@@ -188,7 +188,12 @@ export default function Board({ boardId, cardId }) {
         s: () => { setSelecting((v) => !v); setSelected([]); },
         n: () => document.querySelector('.list .composer-open')?.click(),
         '?': () => setShowKeys((s) => !s),
-        Escape: () => { setShowKeys(false); setFilter(NO_FILTER); setSelecting(false); setSelected([]); },
+        // Esc closes the shortcuts popover, selection mode or a menu first; it clears filters only when nothing else is open.
+        Escape: () => {
+          if (showKeys || selecting) { setShowKeys(false); setSelecting(false); setSelected([]); return; }
+          if (document.querySelector('.menu, .popover, [role="menu"], [role="dialog"]')) return;
+          setFilter(NO_FILTER);
+        },
       };
       const act = actions[e.key];
       if (act) { e.preventDefault(); act(); }
@@ -201,7 +206,7 @@ export default function Board({ boardId, cardId }) {
     window.addEventListener('rb:command', onCommand);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('rb:command', onCommand); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardId]);
+  }, [cardId, showKeys, selecting]);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
