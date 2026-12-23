@@ -91,7 +91,9 @@ Open http://localhost:3000. One process serves both the built client and the API
 | `MAX_UPLOAD_MB` | `25`     | Maximum attachment size                  |
 | `CORS_ORIGIN`   | `*`      | Allowed origin for cross-origin API use  |
 | `ALLOW_SIGNUP`  | `false`  | Let anyone create an account from the sign-in page |
-| `TRUST_PROXY`   | (unset)  | Set to `true` behind a reverse proxy so HTTPS is detected (secure cookies) |
+| `TRUST_PROXY`   | (unset)  | Set to `true` behind a reverse proxy so HTTPS is detected (secure cookies). If the port is also reachable directly, set it to the proxy's IP or hop count instead, or login rate limits can be bypassed |
+| `ALLOW_PRIVATE_WEBHOOKS` | (unset) | Set to `true` to let board webhooks post to addresses on your own network (192.168.x.x, localhost…). Off by default so a board admin can't probe your LAN |
+| `INBOUND_HOURLY_LIMIT` | `60` | Most cards email-to-board can add to one board per hour |
 | `PUBLIC_URL`    | (unset)  | Public base URL, e.g. `https://kanban.example.com` (used for the OIDC callback) |
 | `ANTHROPIC_API_KEY` | (unset) | Turns on the optional AI helpers (✨ Suggest steps on cards, ✨ Summary on boards). Card and board text is sent to Anthropic when someone uses them |
 | `AI_MODEL`      | `claude-opus-5-5` | Claude model the AI helpers use |

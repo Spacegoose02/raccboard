@@ -1,6 +1,7 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { db, uuid, now, logActivity } from './db.js';
+import { rateLimiter } from './security.js';
 import { assertBoard, boardRole, RANK, VISIBLE_BOARDS_SQL, visibleParams } from './access.js';
 import { runAutomations } from './features.js';
 
@@ -355,8 +356,12 @@ proRouter.delete('/boards/:id/inbound', (req, res) => {
 });
 
 const pick = (b, keys) => { for (const k of keys) if (typeof b[k] === 'string' && b[k].trim()) return b[k]; return ''; };
+// Anyone who learns the URL could flood a board, so cap cards per board per hour.
+const inboundLimit = rateLimiter({ windowMs: 60 * 60e3, max: Number(process.env.INBOUND_HOURLY_LIMIT || 60) });
 publicRouter.post('/inbound/:token', express.urlencoded({ extended: false, limit: '2mb' }), (req, res) => {
   const t = String(req.params.token);
+  if (inboundLimit.blocked(t)) fail(429, 'Too many emails to this board. Try again later.');
+  inboundLimit.hit(t);
   const board = t.length >= 20 && db.prepare('SELECT * FROM boards WHERE inbound_token = ?').get(t);
   if (!board) fail(404, 'Not found');
   const b = req.body || {};

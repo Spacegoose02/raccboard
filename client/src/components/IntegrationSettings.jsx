@@ -22,6 +22,8 @@ export default function IntegrationSettings() {
 function Tokens() {
   const [tokens, setTokens] = useState([]);
   const [name, setName] = useState('');
+  const [scope, setScope] = useState('full');
+  const [expires, setExpires] = useState('');
   const [fresh, setFresh] = useState(null);
   const [msg, setMsg] = useState('');
   const load = useCallback(() => api.get('/tokens').then(setTokens).catch((e) => setMsg(e.message)), []);
@@ -29,7 +31,7 @@ function Tokens() {
 
   const create = async (e) => {
     e.preventDefault();
-    try { setFresh(await api.post('/tokens', { name })); setName(''); load(); } catch (err) { setMsg(err.message); }
+    try { setFresh(await api.post('/tokens', { name, scope, expires_in_days: expires ? Number(expires) : null })); setName(''); load(); } catch (err) { setMsg(err.message); }
   };
   const revoke = async (t) => {
     if (!(await confirmDialog(`Revoke "${t.name}"? Anything using it stops working.`))) return;
@@ -41,7 +43,18 @@ function Tokens() {
     <div className="integration-block">
       <h4>API tokens</h4>
       <form className="row" onSubmit={create}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. Home Assistant" maxLength={80} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. Claude or Home Assistant" maxLength={80} />
+        <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Access">
+          <option value="full">Full access</option>
+          <option value="read">Read only</option>
+        </select>
+        <select value={expires} onChange={(e) => setExpires(e.target.value)} aria-label="Expires">
+          <option value="">Never expires</option>
+          <option value="7">Expires in 7 days</option>
+          <option value="30">Expires in 30 days</option>
+          <option value="90">Expires in 90 days</option>
+          <option value="365">Expires in a year</option>
+        </select>
         <button className="btn primary">Create token</button>
       </form>
       {fresh && <p className="secret-once">Copy this now, it won't be shown again: <code>{fresh.token}</code></p>}
@@ -49,7 +62,7 @@ function Tokens() {
       <ul className="backup-list">
         {tokens.map((t) => (
           <li key={t.id}>
-            <span>{t.name} · …{t.hint} · last used {when(t.last_used_at)}</span>
+            <span>{t.name} · …{t.hint}{t.scope === 'read' ? ' · read only' : ''}{t.expires_at ? ` · ${new Date(t.expires_at) < new Date() ? 'expired' : `expires ${new Date(t.expires_at).toLocaleDateString()}`}` : ''} · last used {when(t.last_used_at)}</span>
             <button className="btn subtle" onClick={() => revoke(t)}>Revoke</button>
           </li>
         ))}

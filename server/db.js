@@ -526,6 +526,10 @@ const migrations = [
     url TEXT,
     PRIMARY KEY (board_id, repo, number)
   );
+  `,  // API tokens: optional expiry and a read-only scope (for AI agents and scripts)
+  `
+  ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;
+  ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'full';
   `,
 ];
 

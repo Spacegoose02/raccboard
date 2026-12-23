@@ -10,7 +10,9 @@ Create a personal token in **Settings → API & webhooks**. It is shown once. Se
 curl -H "Authorization: Bearer rb_..." https://board.example.com/api/boards
 ```
 
-A token acts as you, with your board permissions. It does not expire; revoke it in Settings. Tokens cannot create other tokens.
+A token acts as you, with your board permissions. When you create one you can make it **read only** (GET requests only) and give it an **expiry** (7, 30, 90 or 365 days, or never). Revoke it in Settings. Tokens cannot create other tokens. Changes made with a token show in the activity log as "Your Name (via Token name)", so you can see what a script or AI agent did.
+
+The full API description is at `GET /api/openapi.json` (OpenAPI 3.1).
 
 ## Common endpoints
 
@@ -140,3 +142,18 @@ Deliveries time out after 5 seconds and are not retried; the last status is show
 - `GET /api/boards/:id/report`.
 - `POST|DELETE /api/boards/:id/public-link`; `GET /api/public/:token` (no sign-in).
 - `POST|DELETE /api/boards/:id/inbound {list_id, rotate}`; `POST /api/inbound/:token {subject, text, from}` (JSON or form, no sign-in) creates a card.
+
+## AI agents (MCP)
+
+Raccboard has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server at `/api/mcp`, so Claude and other AI agents can work on your boards directly.
+
+1. In **Settings → API & webhooks**, create a token named after the agent (for example "Claude"). Pick **Read only** if it should only look, and an expiry.
+2. Add a remote MCP server in your AI app with the URL `https://board.example.com/api/mcp` and the header `Authorization: Bearer rb_...`. For Claude Code:
+
+   ```sh
+   claude mcp add --transport http raccboard https://board.example.com/api/mcp --header "Authorization: Bearer rb_..."
+   ```
+
+Tools: `list_boards`, `get_board` (the whole board as Markdown with ids), `search`, `get_card`, and with a full-access token also `create_card`, `update_card`, `move_card`, `add_comment`, `add_checklist_item` and `create_list`. Every tool goes through the normal API, so board roles apply and changes show up live and in the activity log.
+
+`GET /boards/:id/export.md` returns the same Markdown view of a board, handy for pasting into any chat.
