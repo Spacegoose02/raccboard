@@ -98,6 +98,13 @@
 - [x] Board roles: viewer (read only), commenter, editor and admin, enforced on the server; existing viewers become commenters and co-owners become admins. Guest accounts (admin sets them) see only boards shared with them, can be at most editors, and can't create boards or teams
 - [x] CSV export and import of a board's cards (⇅ CSV): Excel-friendly export; import matches lists, labels and members by name, reads common headers (Name, Status, Assignee, Deadline…), commas or semicolons
 
+## v1.9.0 (released 2026-12-23)
+
+- [x] Built-in MCP server at `/api/mcp` with 10 tools, plus `/boards/:id/export.md` and `/api/openapi.json`
+- [x] API tokens can expire and can be read-only
+- [x] Security: webhooks to private addresses are blocked (`ALLOW_PRIVATE_WEBHOOKS=true` opts out); email-to-board is rate limited; Android backups are off
+- [x] Esc no longer clears board filters while a menu or popover is open
+
 ## v1.8.1 (released 2026-12-10)
 
 - [x] Security: password-reset links always use PUBLIC_URL (Forgot password is hidden without it); SSO pre-linking only matches verified emails; the web session token is no longer kept in localStorage
